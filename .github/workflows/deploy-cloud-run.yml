@@ -11,7 +11,55 @@ env:
   SERVICE_NAME: starbeingsonline
 
 jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies & build monorepo
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Install Playwright Chromium (isolated temp dir)
+        run: |
+          mkdir -p /tmp/pw-qa
+          npm --prefix /tmp/pw-qa install --no-save playwright
+          /tmp/pw-qa/node_modules/.bin/playwright install chromium
+
+      - name: Run Playwright Mobile QA Gate (Live WS + ?qa=1 Loopback)
+        run: |
+          PORT=8080 node server/dist/index.js > /tmp/qa-server.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/ >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          NODE_PATH=/tmp/pw-qa/node_modules node tests/playwright-qa.mjs
+          STATUS=$?
+          kill $SERVER_PID 2>/dev/null || true
+          exit $STATUS
+
+      - name: Upload Playwright QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-qa-screenshots
+          path: |
+            qa-portrait.png
+            qa-landscape.png
+          if-no-files-found: ignore
+
   deploy:
+    needs: qa
     runs-on: ubuntu-latest
     permissions:
       contents: read

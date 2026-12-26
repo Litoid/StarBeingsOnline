@@ -13,6 +13,7 @@ import {
   clampTile,
   getMapSpec,
   isInSafeZone,
+  isRangedWeaponItem,
   type IGhostClientHost,
   type QueuedPlayerAction,
   type SkillSlotId,
@@ -27,14 +28,19 @@ import {
   findKafraEntityId,
   handleCanvasTap,
   handleCombatEventPacket,
+  performDirectionalAttack,
+  releaseDragSpellAim,
   tickAutoAttack,
   triggerSpellSlot,
+  updateDragSpellAim,
   type GameplayActionContext,
 } from './GameplayController.js';
+import { AttackJoystick } from './input/AttackJoystick.js';
 import { GridPicker } from './input/GridPicker.js';
 import { SkillHotkeyBar } from './input/SkillHotkeyBar.js';
 import { VirtualJoystick } from './input/VirtualJoystick.js';
 import { WasdController } from './input/WasdController.js';
+import { isQaLoopbackEnabled, seedQaLoopbackWorld } from './net/QaLoopback.js';
 import { WorldStateStore } from './net/WorldStateStore.js';
 import { WsTransport } from './net/WsTransport.js';
 import { AssetManifest } from './render/AssetManifest.js';
@@ -45,15 +51,11 @@ import { HudController } from './ui/HudController.js';
 const SKILL_STATUS_NAMES: readonly string[] = [
   'OK', 'Cooldown', 'Out of range', 'Blocked in Safe Zone', 'Not enough SP', 'Invalid target',
 ];
-
 const EMOTE_TO_EMOJI: Readonly<Record<number, string>> = {
-  [EMOTE_ID.WAVE]: '👋',
-  [EMOTE_ID.HEART]: '❤',
-  [EMOTE_ID.SWEAT]: '💧',
-  [EMOTE_ID.EXCLAMATION]: '!',
-  [EMOTE_ID.STAR]: '★',
-  [EMOTE_ID.GG]: 'GG',
+  [EMOTE_ID.WAVE]: '👋', [EMOTE_ID.HEART]: '❤', [EMOTE_ID.SWEAT]: '💧',
+  [EMOTE_ID.EXCLAMATION]: '!', [EMOTE_ID.STAR]: '★', [EMOTE_ID.GG]: 'GG',
 };
+const STICK_ATTACK_CD_MS = 420;
 
 function buildWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -72,6 +74,7 @@ async function bootstrap(): Promise<void> {
   const hudLayer = document.getElementById('hud-layer');
   if (!canvas || !hudLayer) throw new Error('Missing game mount elements');
 
+  const qaMode = isQaLoopbackEnabled();
   const assets = new AssetManifest();
   await assets.load();
 
@@ -88,7 +91,6 @@ async function bootstrap(): Promise<void> {
   scene.setAimMoveHandler((tx, ty) => { store.aimTx = tx; store.aimTy = ty; });
   scene.setCancelAimHandler(() => { store.aimSpellId = 0; });
 
-  // Fade-to-black map transition overlay
   const fadeOverlay = document.createElement('div');
   fadeOverlay.id = 'map-fade-overlay';
   fadeOverlay.style.cssText =
@@ -109,10 +111,7 @@ async function bootstrap(): Promise<void> {
   sound.setZone(lastInSafeZone);
   const syncZoneAudio = (): void => {
     const inSafe = store.currentMapId === MAP_ID.STARHAVEN_BASE || isInSafeZone(store.selfTx, store.selfTy);
-    if (inSafe !== lastInSafeZone) {
-      lastInSafeZone = inSafe;
-      sound.setZone(inSafe);
-    }
+    if (inSafe !== lastInSafeZone) { lastInSafeZone = inSafe; sound.setZone(inSafe); }
   };
 
   let activeSession: AuthSession | null = null;
@@ -125,11 +124,27 @@ async function bootstrap(): Promise<void> {
   const recordActivity = (): void => {
     if (!ghostController) return;
     ghostController.recordActivity();
-    hud?.setSessionState(ghostController.getState());
+    if (!qaMode) hud?.setSessionState(ghostController.getState());
   };
 
   const dispatchAction = (action: Readonly<QueuedPlayerAction>): void => {
-    if (!transport || store.playerDead) return;
+    if (store.playerDead) return;
+    if (qaMode) {
+      if (action.kind === QUEUED_ACTION_KIND.MOVE) {
+        store.selfTx = action.tx;
+        store.selfTy = action.ty;
+        const selfEnt = store.getEntityById(store.selfId);
+        if (selfEnt) { selfEnt.tx = action.tx; selfEnt.ty = action.ty; }
+      } else if (action.kind === QUEUED_ACTION_KIND.SKILL) {
+        const now = performance.now();
+        store.lastCastAtMs = now;
+        scene.startEntityCast(store.selfId, action.skillId, 420);
+        scene.spawnCombatEffect(store.selfTx, store.selfTy, action.tx, action.ty, action.skillId, -42, false, action.skillId === 2, false);
+        sound.playCastStart(action.skillId);
+      }
+      return;
+    }
+    if (!transport) return;
     if (action.kind === QUEUED_ACTION_KIND.MOVE) {
       transport.sendMove(action.tx, action.ty);
       sound.playStep();
@@ -141,7 +156,8 @@ async function bootstrap(): Promise<void> {
   };
 
   const submitPlayerAction = (action: Readonly<QueuedPlayerAction>): void => {
-    if (!ghostController || store.playerDead) return;
+    if (store.playerDead) return;
+    if (qaMode || !ghostController) { dispatchAction(action); return; }
     const consumed = ghostController.onPlayerActionInput(action);
     hud?.setSessionState(ghostController.getState());
     if (!consumed) dispatchAction(action);
@@ -154,6 +170,7 @@ async function bootstrap(): Promise<void> {
     submitPlayerAction,
     recordActivity,
     syncZoneAudio,
+    qaMode,
   };
 
   const usePotionByItemId = (itemId: number): void => {
@@ -177,22 +194,19 @@ async function bootstrap(): Promise<void> {
     const fromY = selfEnt ? selfEnt.renderY : store.selfTy;
     const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
     const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-
-    // Step up to 5 tiles in facing direction, stopping before blocked obstacles
     let tx = store.selfTx;
     let ty = store.selfTy;
     for (let step = 1; step <= 5; step++) {
       const nx = clampTile(store.selfTx + dx * step);
       const ny = clampTile(store.selfTy + dy * step);
       if (isBlockedMapTile(store.currentMapId, nx, ny)) break;
-      tx = nx;
-      ty = ny;
+      tx = nx; ty = ny;
     }
-
     store.lastDashAtMs = nowMs;
     scene.vfx.spawnWarpBlink(fromX, fromY, tx, ty, nowMs);
     scene.triggerShake(3.2, 120);
-    transport?.sendWarpDash(tx, ty);
+    if (qaMode && selfEnt) { store.selfTx = tx; store.selfTy = ty; selfEnt.tx = tx; selfEnt.ty = ty; }
+    else transport?.sendWarpDash(tx, ty);
     sound.playWarpDash();
   };
 
@@ -206,6 +220,10 @@ async function bootstrap(): Promise<void> {
     onTriggerSkill: (slotId) => triggerSpellSlot(actionCtx, slotId, store.hotbarSpells[slotId] ?? 1, true),
     onTriggerDash: triggerDash,
     onTriggerSpellSlot: (hotbarSlot, spellId) => triggerSpellSlot(actionCtx, hotbarSlot, spellId, true),
+    onSpellAimDrag: (_slot, spellId, dx, dy) => updateDragSpellAim(actionCtx, spellId, dx, dy),
+    onSpellAimRelease: (slot, spellId, dx, dy, wasDragged) =>
+      releaseDragSpellAim(actionCtx, slot, spellId, dx, dy, wasDragged),
+    onSpellAimCancel: () => { store.aimSpellId = 0; },
     onUseItem: (invSlot, action) => {
       recordActivity();
       transport?.sendUseItem(invSlot, action);
@@ -214,14 +232,8 @@ async function bootstrap(): Promise<void> {
       else sound.playEquipClink();
     },
     onUsePotion: usePotionByItemId,
-    onAllocStats: (dStr, dAgi, dVit, dInt, dDex, dLuk) => {
-      recordActivity();
-      transport?.sendAllocStats(dStr, dAgi, dVit, dInt, dDex, dLuk);
-    },
-    onSpellbookOp: (subOp, spellId, hotbarSlot) => {
-      recordActivity();
-      transport?.sendSpellbookOp(subOp, spellId, hotbarSlot);
-    },
+    onAllocStats: (dStr, dAgi, dVit, dInt, dDex, dLuk) => { recordActivity(); transport?.sendAllocStats(dStr, dAgi, dVit, dInt, dDex, dLuk); },
+    onSpellbookOp: (subOp, spellId, hotbarSlot) => { recordActivity(); transport?.sendSpellbookOp(subOp, spellId, hotbarSlot); },
     onInteract: (entityId) => {
       recordActivity();
       const ent = store.getEntityById(entityId);
@@ -230,40 +242,16 @@ async function bootstrap(): Promise<void> {
         hud?.openWarpModal();
       } else {
         transport?.sendInteract(entityId, 0);
-        if (ent && ent.kind === ENTITY_KIND.NPC) {
-          sound.playNpcChime();
-          hud?.showToast('Medic Aria restored HP & MP!');
-        }
+        if (ent && ent.kind === ENTITY_KIND.NPC) { sound.playNpcChime(); hud?.showToast('Medic Aria restored HP & MP!'); }
       }
     },
-    onWarpSelect: (mapId) => {
-      recordActivity();
-      transport?.sendInteract(findKafraEntityId(store), mapId);
-      sound.playWarpDash();
-    },
-    onSetSavePoint: () => {
-      recordActivity();
-      transport?.sendInteract(findKafraEntityId(store), 3);
-      sound.playNpcChime();
-      hud?.showToast('Save point updated!');
-    },
-    onSendChatEmote: (emoteId, text) => {
-      recordActivity();
-      transport?.sendChatEmote(emoteId, text);
-    },
+    onWarpSelect: (mapId) => { recordActivity(); transport?.sendInteract(findKafraEntityId(store), mapId); sound.playWarpDash(); },
+    onSetSavePoint: () => { recordActivity(); transport?.sendInteract(findKafraEntityId(store), 3); sound.playNpcChime(); hud?.showToast('Save point updated!'); },
+    onSendChatEmote: (emoteId, text) => { recordActivity(); transport?.sendChatEmote(emoteId, text); },
     onSetVolume: (vol) => sound.setVolume(vol),
-    onTestGhostIdle: () => {
-      if (ghostController?.triggerGhostIdleNow()) hud?.appendLog('Requesting Ghost-Idle park...');
-    },
-    onToggleMute: () => {
-      const muted = sound.toggleMute();
-      hud?.setMuted(muted);
-      return muted;
-    },
-    onRequestRespawn: () => {
-      recordActivity();
-      transport?.sendRespawn();
-    },
+    onTestGhostIdle: () => { if (ghostController?.triggerGhostIdleNow()) hud?.appendLog('Requesting Ghost-Idle park...'); },
+    onToggleMute: () => { const muted = sound.toggleMute(); hud?.setMuted(muted); return muted; },
+    onRequestRespawn: () => { recordActivity(); transport?.sendRespawn(); },
   });
   hud.setArtProvider(buildArtProvider(assets));
   hud.setItemIcons(buildAllItemIcons(assets));
@@ -281,9 +269,7 @@ async function bootstrap(): Promise<void> {
       if (worldDir.wx === 0 && worldDir.wy === 0) return;
       const target = computeWasdTargetTile(store, worldDir.wx, worldDir.wy, joySprinting);
       if (!target) return;
-      submitPlayerAction({
-        kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty, slotId: 0, skillId: 1, targetEntityId: 0,
-      });
+      submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
     },
     onWarpDash: triggerDash,
     onSpellSlot: (slotIdx) => triggerSpellSlot(actionCtx, slotIdx, store.hotbarSpells[slotIdx] ?? 0, false),
@@ -294,35 +280,42 @@ async function bootstrap(): Promise<void> {
       const targetId = hud?.getNearbyInteractEntityId() ?? 0;
       if (targetId <= 0) return;
       const ent = store.getEntityById(targetId);
-      if (ent && ent.kind === ENTITY_KIND.NPC && ent.archetypeOrItemId === 2) {
-        sound.playNpcChime();
-        hud?.openWarpModal();
-      } else {
-        transport?.sendInteract(targetId, 0);
-      }
+      if (ent && ent.kind === ENTITY_KIND.NPC && ent.archetypeOrItemId === 2) { sound.playNpcChime(); hud?.openWarpModal(); }
+      else transport?.sendInteract(targetId, 0);
     },
     onToggleBag: () => hud?.toggleInventory(),
     onToggleStats: () => hud?.toggleStats(),
     onToggleSpellbook: () => hud?.toggleSpellbook(),
-    onEscape: () => {
-      if (store.aimSpellId > 0) { store.aimSpellId = 0; return; }
-      hud?.handleEscapeKey();
-    },
+    onEscape: () => { if (store.aimSpellId > 0) { store.aimSpellId = 0; return; } hud?.handleEscapeKey(); },
   });
   wasd.attach();
 
-  const joystick = new VirtualJoystick(
-    (dx, dy) => wasd.setJoystickVector(dx, dy),
-    {
-      onSprintChange: (sprinting) => { joySprinting = sprinting; },
-      onDrift: (dx, dy) => {
-        const w = scene.proj.screenDirToWorldDir(dx, dy);
-        scene.vfx.spawnDustPuff(store.selfTx, store.selfTy, w.wx, w.wy, performance.now());
-        sound.playStep();
-      },
+  const joystick = new VirtualJoystick((dx, dy) => wasd.setJoystickVector(dx, dy), {
+    onSprintChange: (sprinting) => { joySprinting = sprinting; },
+    onDrift: (dx, dy) => {
+      const w = scene.proj.screenDirToWorldDir(dx, dy);
+      scene.vfx.spawnDustPuff(store.selfTx, store.selfTy, w.wx, w.wy, performance.now());
+      sound.playStep();
     },
-  );
+  });
   joystick.mount(hudLayer);
+
+  let nextStickAttackMs = 0;
+  const attackStick = new AttackJoystick({
+    onAimChange: (dx, dy, active) => {
+      if (!active || store.playerDead) { scene.vfx.setAttackAim(false, 0, 0, true); return; }
+      const w = scene.proj.screenDirToWorldDir(dx, dy);
+      scene.vfx.setAttackAim(true, w.wx, w.wy, isRangedWeaponItem(store.equipIds[0] ?? 0));
+    },
+    onQuickTap: () => {
+      if (store.playerDead) return;
+      recordActivity();
+      const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+      const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+      performDirectionalAttack(actionCtx, dx, dy, performance.now());
+    },
+  });
+  attackStick.mount(hudLayer);
 
   const ghostHost: IGhostClientHost = {
     nowMs: () => performance.now(),
@@ -367,20 +360,12 @@ async function bootstrap(): Promise<void> {
       onVitalsSync: (pkt) => {
         const prevLevel = store.selfLevel;
         store.applyVitalsSync(pkt);
-        if (pkt.level > prevLevel) {
-          sound.playLevelUp();
-          hud?.showPortraitReaction('⭐', 'levelup', 1800);
-          hud?.appendLog(`Level Up! Reached Lv.${pkt.level}`);
-        }
+        if (pkt.level > prevLevel) { sound.playLevelUp(); hud?.showPortraitReaction('⭐', 'levelup', 1800); hud?.appendLog(`Level Up! Reached Lv.${pkt.level}`); }
       },
       onProgressionSync: (pkt) => {
         const prevLevel = store.selfLevel;
         store.applyProgressionSync(pkt);
-        if (pkt.level > prevLevel) {
-          sound.playLevelUp();
-          hud?.showPortraitReaction('⭐', 'levelup', 1800);
-          hud?.showToast(`Level Up! Reached Lv.${pkt.level}`, 3000);
-        }
+        if (pkt.level > prevLevel) { sound.playLevelUp(); hud?.showPortraitReaction('⭐', 'levelup', 1800); hud?.showToast(`Level Up! Reached Lv.${pkt.level}`, 3000); }
       },
       onMapChange: (pkt) => {
         flashMapFade();
@@ -423,37 +408,18 @@ async function bootstrap(): Promise<void> {
       onInventorySync: (pkt) => {
         store.applyInventorySync(pkt.entries);
         const nextTotal = sumInventoryQty(store.inventoryQtys);
-        if (hasInventorySnapshot && nextTotal > prevInventoryQty) {
-          sound.playPickup();
-          hud?.showPortraitReaction('🎁', 'loot', 1200);
-        }
+        if (hasInventorySnapshot && nextTotal > prevInventoryQty) { sound.playPickup(); hud?.showPortraitReaction('🎁', 'loot', 1200); }
         hasInventorySnapshot = true;
         prevInventoryQty = nextTotal;
       },
-      onGhostParkDeferred: (pkt) => {
-        ghostController?.onParkDeferred(pkt.tick, pkt.retryAfterTicks);
-        hud?.appendLog(`Ghost-Idle deferred (${pkt.retryAfterTicks} ticks)`);
-      },
-      onGhostParkAck: (pkt) => {
-        ghostController?.onParkAck(pkt.savedTick, pkt.savedTx, pkt.savedTy);
-        hud?.setSessionState(ghostController?.getState() ?? SESSION_STATE.GHOST_IDLE);
-        hud?.appendLog(`Ghost-Idle parked at (${pkt.savedTx}, ${pkt.savedTy})`);
-      },
-      onClose: (code) => {
-        ghostController?.onTransportClosed(code);
-        hud?.setSessionState(ghostController?.getState() ?? SESSION_STATE.OFFLINE);
-        hud?.appendLog(`Connection closed (${code})`);
-      },
+      onGhostParkDeferred: (pkt) => { ghostController?.onParkDeferred(pkt.tick, pkt.retryAfterTicks); hud?.appendLog(`Ghost-Idle deferred (${pkt.retryAfterTicks} ticks)`); },
+      onGhostParkAck: (pkt) => { ghostController?.onParkAck(pkt.savedTick, pkt.savedTx, pkt.savedTy); hud?.setSessionState(ghostController?.getState() ?? SESSION_STATE.GHOST_IDLE); hud?.appendLog(`Ghost-Idle parked at (${pkt.savedTx}, ${pkt.savedTy})`); },
+      onClose: (code) => { ghostController?.onTransportClosed(code); hud?.setSessionState(ghostController?.getState() ?? SESSION_STATE.OFFLINE); hud?.appendLog(`Connection closed (${code})`); },
       onStatusLog: (msg) => hud?.appendLog(msg),
     },
   });
 
-  // Auto-reconnect when Chrome mobile tab resumes from background or regains network
-  const resumeConnection = (): void => {
-    if (!document.hidden && activeSession) {
-      transport?.ensureConnected();
-    }
-  };
+  const resumeConnection = (): void => { if (!qaMode && !document.hidden && activeSession) transport?.ensureConnected(); };
   document.addEventListener('visibilitychange', resumeConnection);
   window.addEventListener('pageshow', resumeConnection);
   window.addEventListener('online', resumeConnection);
@@ -477,33 +443,39 @@ async function bootstrap(): Promise<void> {
       if (nowMs - lastDustMs >= dustInterval) {
         lastDustMs = nowMs;
         const selfEnt = store.getEntityById(store.selfId);
-        scene.vfx.spawnDustPuff(
-          selfEnt ? selfEnt.renderX : store.selfTx,
-          selfEnt ? selfEnt.renderY : store.selfTy,
-          -worldDir.wx,
-          -worldDir.wy,
-          nowMs,
-        );
+        scene.vfx.spawnDustPuff(selfEnt ? selfEnt.renderX : store.selfTx, selfEnt ? selfEnt.renderY : store.selfTy, -worldDir.wx, -worldDir.wy, nowMs);
       }
     } else {
       store.setLocalMoveInput(0, 0, store.localFacingDir8);
     }
-    tickAutoAttack(actionCtx, nowMs);
-    ghostController?.tickFrame(nowMs);
-    scene.setDeathMode(store.playerDead, store.playerDead ? Math.max(0, nowMs - store.deathAtMs) : 0);
-    if (nowMs - lastHudMs >= 80) {
-      lastHudMs = nowMs;
-      hud?.update();
+
+    const atkVec = attackStick.getVector();
+    if (!store.playerDead && atkVec.active) {
+      const w = scene.proj.screenDirToWorldDir(atkVec.dx, atkVec.dy);
+      scene.vfx.setAttackAim(true, w.wx, w.wy, isRangedWeaponItem(store.equipIds[0] ?? 0));
+      if (nowMs >= nextStickAttackMs) {
+        nextStickAttackMs = nowMs + STICK_ATTACK_CD_MS;
+        performDirectionalAttack(actionCtx, w.wx, w.wy, nowMs);
+      }
     }
+
+    tickAutoAttack(actionCtx, nowMs);
+    if (!qaMode) ghostController?.tickFrame(nowMs);
+    scene.setDeathMode(store.playerDead, store.playerDead ? Math.max(0, nowMs - store.deathAtMs) : 0);
+    if (nowMs - lastHudMs >= 80) { lastHudMs = nowMs; hud?.update(); }
     if (nowMs - lastMonitorMs >= 250) {
       lastMonitorMs = nowMs;
       const fps = scene.getFpsStats();
-      hud?.updateMonitor(fps.fps, fps.frameMs, transport!.getNetTelemetry(ghostController?.getState() === SESSION_STATE.GHOST_IDLE));
+      hud?.updateMonitor(fps.fps, fps.frameMs, transport!.getNetTelemetry(!qaMode && ghostController?.getState() === SESSION_STATE.GHOST_IDLE));
     }
     requestAnimationFrame(uiLoop);
   };
   requestAnimationFrame(uiLoop);
 
+  if (qaMode) {
+    seedQaLoopbackWorld(store, scene, hud);
+    return;
+  }
   activeSession = await promptLogin(hudLayer);
   hud.setPlayerName(activeSession.displayName);
   hud.appendLog(`Signed in as ${activeSession.displayName}`);

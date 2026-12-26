@@ -131,5 +131,6 @@ export function seedQaLoopbackWorld(
   hud.setPlayerName('Drifter_QA');
   hud.setSessionState(SESSION_STATE.ACTIVE);
   hud.appendLog('[QA] Local loopback world active (?qa=1)');
-  scene.proj.snapTo(60, 96);
+  scene.proj.camX = 60;
+  scene.proj.camY = 96;
 }

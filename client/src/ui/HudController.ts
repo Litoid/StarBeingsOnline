@@ -28,6 +28,9 @@ export interface HudCallbacks {
   onRequestRespawn: () => void;
   onTriggerDash?: () => void;
   onTriggerSpellSlot?: (hotbarSlot: number, spellId: number) => void;
+  onSpellAimDrag?: (hotbarSlot: number, spellId: number, dx: number, dy: number) => void;
+  onSpellAimRelease?: (hotbarSlot: number, spellId: number, dx: number, dy: number, wasDragged: boolean) => void;
+  onSpellAimCancel?: () => void;
   onUseItem?: (invSlot: number, action: number) => void;
   onUsePotion?: (itemId: number) => void;
   onAllocStats?: (dStr: number, dAgi: number, dVit: number, dInt: number, dDex: number, dLuk: number) => void;
@@ -92,6 +95,10 @@ export class HudController {
           this.callbacks.onTriggerSkill ? this.callbacks.onTriggerSkill(fallbackSlot) : this.hotkeys.triggerSlot(fallbackSlot);
         }
       },
+      onSpellAimDrag: (slot, spellId, dx, dy) => this.callbacks.onSpellAimDrag?.(slot, spellId, dx, dy),
+      onSpellAimRelease: (slot, spellId, dx, dy, wasDragged) =>
+        this.callbacks.onSpellAimRelease?.(slot, spellId, dx, dy, wasDragged),
+      onSpellAimCancel: () => this.callbacks.onSpellAimCancel?.(),
       onDropSpellOnHotbar: (slot, spellId) => this.callbacks.onSpellbookOp?.(1, spellId, slot),
       onUsePotion: (itemId) => {
         if (this.callbacks.onUsePotion) {
