@@ -213,7 +213,7 @@ async function bootstrap(): Promise<void> {
     sound.playStep();
   };
 
-  // Smooth physical dash burst (ease-out glide + dust puffs, no instant teleport line)
+  // Smooth physical dash burst along facing direction (ease-out glide + dust puffs)
   const triggerDash = (): void => {
     if (store.playerDead) return;
     const nowMs = performance.now();
@@ -222,15 +222,22 @@ async function bootstrap(): Promise<void> {
     const selfEnt = store.getEntityById(store.selfId);
     const fromX = selfEnt ? selfEnt.renderX : store.selfTx;
     const fromY = selfEnt ? selfEnt.renderY : store.selfTy;
-    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+    const baseTx = Math.round(fromX);
+    const baseTy = Math.round(fromY);
+    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
     const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-    let tx = store.selfTx;
-    let ty = store.selfTy;
+    let tx = baseTx;
+    let ty = baseTy;
     for (let step = 1; step <= 4; step++) {
-      const nx = clampTile(store.selfTx + dx * step);
-      const ny = clampTile(store.selfTy + dy * step);
+      const nx = clampTile(baseTx + dx * step);
+      const ny = clampTile(baseTy + dy * step);
       if (isBlockedMapTile(store.currentMapId, nx, ny)) break;
-      tx = nx; ty = ny;
+      tx = nx;
+      ty = ny;
+    }
+    if (tx === baseTx && ty === baseTy) {
+      sound.playBlocked();
+      return;
     }
     store.lastDashAtMs = nowMs;
     store.dashStartAtMs = nowMs;
@@ -238,17 +245,31 @@ async function bootstrap(): Promise<void> {
     store.dashFromY = fromY;
     store.dashToX = tx;
     store.dashToY = ty;
+    store.selfTx = tx;
+    store.selfTy = ty;
+    if (selfEnt) {
+      selfEnt.tx = tx;
+      selfEnt.ty = ty;
+    }
     scene.vfx.spawnDustPuff(fromX, fromY, -dx, -dy, nowMs);
     scene.vfx.spawnDustPuff((fromX + tx) * 0.5, (fromY + ty) * 0.5, -dx, -dy, nowMs + 70);
-    if (qaMode && selfEnt) { store.selfTx = tx; store.selfTy = ty; selfEnt.tx = tx; selfEnt.ty = ty; }
-    else transport?.sendWarpDash(tx, ty);
+    if (!qaMode) transport?.sendWarpDash(tx, ty);
     sound.playWarpDash();
   };
 
+  // Server-synced Shield Guard toggle (reduces damage & absorbs 45% into MP)
   const setDefend = (active: boolean): void => {
-    if (store.playerDead) { store.defendActive = false; return; }
+    if (store.playerDead) {
+      if (store.defendActive) {
+        store.defendActive = false;
+        transport?.sendInteract(0, 0);
+      }
+      return;
+    }
+    if (store.defendActive === active) return;
     store.defendActive = active;
     if (active) recordActivity();
+    transport?.sendInteract(0, active ? 1 : 0);
   };
 
   const hotkeys = new SkillHotkeyBar({
@@ -358,7 +379,7 @@ async function bootstrap(): Promise<void> {
     onQuickTap: () => {
       if (store.playerDead) return;
       recordActivity();
-      const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+      const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
       const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
       performDirectionalAttack(actionCtx, dx, dy, performance.now());
     },
@@ -408,7 +429,20 @@ async function bootstrap(): Promise<void> {
       },
       onVitalsSync: (pkt) => {
         const prevLevel = store.selfLevel;
+        const prevSp = store.selfSp;
+        const prevHp = store.selfHp;
         store.applyVitalsSync(pkt);
+        if (store.defendActive && pkt.sp < prevSp && pkt.hp <= prevHp) {
+          const absorbed = prevSp - pkt.sp;
+          const selfEnt = store.getEntityById(store.selfId);
+          scene.vfx.spawnTextPop(
+            selfEnt ? selfEnt.renderX : store.selfTx,
+            selfEnt ? selfEnt.renderY : store.selfTy,
+            `-${absorbed} MP`,
+            '#62d4ff',
+            performance.now(),
+          );
+        }
         if (pkt.level > prevLevel) { sound.playLevelUp(); hud?.showPortraitReaction('⭐', 'levelup', 1800); hud?.appendLog(`Level Up! Reached Lv.${pkt.level}`); }
       },
       onProgressionSync: (pkt) => {

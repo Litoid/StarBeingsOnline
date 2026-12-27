@@ -34,6 +34,22 @@ export interface ActiveCast {
   durationMs: number;
 }
 
+function drawLuckyCloud(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  ctx.save();
+  ctx.fillStyle = '#eef8ff';
+  ctx.strokeStyle = '#4ea8e8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx - 12, cy + 1, 8, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.arc(cx - 4, cy - 6, 9, Math.PI, Math.PI * 1.9);
+  ctx.arc(cx + 7, cy - 5, 8.5, Math.PI * 1.1, Math.PI * 2);
+  ctx.arc(cx + 14, cy + 1, 7.5, Math.PI * 1.5, Math.PI * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderCastBars(
   ctx: CanvasRenderingContext2D,
   proj: IsoProjection,
@@ -138,7 +154,15 @@ export function renderDamagePops(
     const alpha = 1 - Math.max(0, (t - 0.55) / 0.45);
     ctx.globalAlpha = alpha;
 
-    if (pop.isCrit) {
+    if (pop.text === 'LUK!') {
+      drawLuckyCloud(ctx, x, y - 4);
+      ctx.font = '900 11px system-ui, sans-serif';
+      ctx.strokeStyle = '#14447a';
+      ctx.lineWidth = 2.6;
+      ctx.strokeText('LUK', x, y + 1);
+      ctx.fillStyle = '#ffe55c';
+      ctx.fillText('LUK', x, y + 1);
+    } else if (pop.isCrit) {
       drawCritStarburst(ctx, x, y - 5, 22, alpha * 0.92);
       ctx.font = 'bold 17px system-ui, sans-serif';
       ctx.strokeStyle = '#4f0c12';

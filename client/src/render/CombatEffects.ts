@@ -350,39 +350,70 @@ export function drawCritStarburst(ctx: CanvasRenderingContext2D, x: number, y: n
   ctx.restore();
 }
 
-// ===== ELEMENTAL SKILL & IMPACT VFX =====
+// ===== UPGRADED MULTI-STAGE ELEMENTAL SKILL & IMPACT VFX =====
 export function drawSoulBoltEffect(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number): void {
   const a = 1 - t;
-  const r = scale * (0.28 + t * 1.15);
+  const cy = y - scale * 0.35;
+  const r = scale * (0.28 + t * 1.35);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = `rgba(255, 118, 42, ${0.42 * a})`;
-  ctx.beginPath(); ctx.arc(x, y - scale * 0.35, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = `rgba(255, 232, 130, ${a})`;
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(x, y - scale * 0.35, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+  // Outer fiery shockwave + scorched ground ring
+  ctx.strokeStyle = `rgba(255, 92, 24, ${0.85 * a})`;
+  ctx.lineWidth = Math.max(1.5, 4.5 * a);
+  ctx.beginPath(); ctx.ellipse(x, y, r * 1.1, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+
+  // Radial plasma core
+  const grad = ctx.createRadialGradient(x, cy, 2, x, cy, r);
+  grad.addColorStop(0, `rgba(255, 250, 210, ${0.95 * a})`);
+  grad.addColorStop(0.45, `rgba(255, 134, 42, ${0.68 * a})`);
+  grad.addColorStop(1, 'rgba(255, 52, 12, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.fill();
+
+  // Rising ember sparks
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4 + t * 1.8;
+    const dist = scale * (0.2 + t * 1.25);
+    const ex = x + Math.cos(ang) * dist;
+    const ey = cy + Math.sin(ang) * dist * 0.55 - t * scale * 0.7;
+    ctx.fillStyle = i % 2 === 0 ? `rgba(255, 232, 130, ${a})` : `rgba(255, 118, 42, ${a})`;
+    ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.5, 3.8 * a), 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
 export function drawFrostShardsEffect(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number): void {
+  const a = 1 - t;
   ctx.save();
-  for (let i = 0; i < 5; i++) {
-    const lt = Math.max(0, Math.min(1, (t - i * 0.08) / 0.68));
+  // Ground frost crystal ring
+  ctx.strokeStyle = `rgba(120, 234, 255, ${0.85 * a})`;
+  ctx.lineWidth = Math.max(1.5, 3.2 * a);
+  ctx.beginPath();
+  ctx.ellipse(x, y, scale * (0.35 + t * 1.25), scale * (0.2 + t * 0.7), 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 7 crystalline shards erupting outward with inner gleam
+  for (let i = 0; i < 7; i++) {
+    const lt = Math.max(0, Math.min(1, (t - i * 0.05) / 0.72));
     if (lt <= 0) continue;
-    const ang = -Math.PI * 0.85 + i * 0.42;
-    const dist = scale * (0.15 + lt * 1.1);
+    const ang = -Math.PI + (i * Math.PI * 2) / 7;
+    const dist = scale * (0.18 + lt * 1.25);
     const sx = x + Math.cos(ang) * dist;
-    const sy = y - scale * 0.35 + Math.sin(ang) * dist * 0.6;
-    const a = lt > 0.6 ? (1 - lt) / 0.4 : 1;
+    const sy = y - scale * 0.35 + Math.sin(ang) * dist * 0.56 - Math.sin(lt * Math.PI) * 14;
+    const sa = lt > 0.62 ? (1 - lt) / 0.38 : 1;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(ang + Math.PI * 0.5);
-    ctx.fillStyle = `rgba(155, 238, 255, ${0.88 * a})`;
-    ctx.strokeStyle = `rgba(26, 111, 168, ${a})`;
-    ctx.lineWidth = 1.5;
+    ctx.fillStyle = `rgba(170, 244, 255, ${0.92 * sa})`;
+    ctx.strokeStyle = `rgba(28, 124, 188, ${sa})`;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(0, -10); ctx.lineTo(4.5, 0); ctx.lineTo(0, 8); ctx.lineTo(-4.5, 0); ctx.closePath();
+    ctx.moveTo(0, -13); ctx.lineTo(5.5, 0); ctx.lineTo(0, 9); ctx.lineTo(-5.5, 0); ctx.closePath();
     ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.85 * sa})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -9); ctx.lineTo(2, -1); ctx.lineTo(0, 4); ctx.lineTo(-2, -1); ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
   ctx.restore();
@@ -398,57 +429,83 @@ export function drawLightningArcEffect(
   t: number,
 ): void {
   const a = 1 - t;
-  const segs = 7;
+  const segs = 8;
   const vx = dx - sx;
   const vy = dy - sy;
   const len = Math.max(1, Math.hypot(vx, vy));
   const nx = -vy / len;
   const ny = vx / len;
-  const jitter = scale * 0.24 * (1 - t * 0.5);
+  const jitter = scale * 0.28 * (1 - t * 0.45);
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const buildPath = (): void => {
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - scale * 0.4);
-    for (let i = 1; i < segs; i++) {
-      const f = i / segs;
-      const off = Math.sin(i * 19.3 + t * 28) * jitter;
-      ctx.lineTo(sx + vx * f + nx * off, sy - scale * 0.4 + vy * f + ny * off);
-    }
-    ctx.lineTo(dx, dy - scale * 0.35);
+
+  const drawBolt = (seed: number, widthOuter: number, widthCore: number): void => {
+    const buildPath = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - scale * 0.42);
+      for (let i = 1; i < segs; i++) {
+        const f = i / segs;
+        const off = Math.sin(i * 19.3 + t * 32 + seed) * jitter;
+        ctx.lineTo(sx + vx * f + nx * off, sy - scale * 0.42 + vy * f + ny * off);
+      }
+      ctx.lineTo(dx, dy - scale * 0.35);
+    };
+    buildPath();
+    ctx.strokeStyle = `rgba(110, 214, 255, ${0.58 * a})`;
+    ctx.lineWidth = widthOuter;
+    ctx.stroke();
+    buildPath();
+    ctx.strokeStyle = `rgba(255, 252, 224, ${0.98 * a})`;
+    ctx.lineWidth = widthCore;
+    ctx.stroke();
   };
-  buildPath();
-  ctx.strokeStyle = `rgba(120, 210, 255, ${0.55 * a})`;
-  ctx.lineWidth = 7;
-  ctx.stroke();
-  buildPath();
-  ctx.strokeStyle = `rgba(255, 251, 224, ${0.95 * a})`;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
+
+  drawBolt(0, 8, 2.5);
+  drawBolt(4.2, 4.5, 1.3);
+
+  // Impact electric flash ring
+  const ir = scale * (0.22 + t * 0.95);
+  ctx.strokeStyle = `rgba(255, 232, 110, ${0.9 * a})`;
+  ctx.lineWidth = Math.max(1.5, 3 * a);
+  ctx.beginPath(); ctx.ellipse(dx, dy, ir, ir * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
 
 export function drawVoidNovaEffect(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number): void {
   const a = 1 - t;
-  const r = scale * (0.3 + t * 2.1);
+  const r = scale * (0.35 + t * 2.3);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1, 0.56);
-  ctx.fillStyle = `rgba(26, 8, 42, ${0.58 * a})`;
-  ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = `rgba(190, 114, 255, ${0.95 * a})`;
-  ctx.lineWidth = 3.2;
+
+  // Dark singularity core
+  const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 0.72);
+  grad.addColorStop(0, `rgba(18, 4, 34, ${0.82 * a})`);
+  grad.addColorStop(0.65, `rgba(132, 48, 220, ${0.42 * a})`);
+  grad.addColorStop(1, 'rgba(190, 114, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill();
+
+  // Dual shockwave rings
+  ctx.strokeStyle = `rgba(196, 118, 255, ${0.95 * a})`;
+  ctx.lineWidth = Math.max(1.8, 4.2 * a);
   ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = `rgba(243, 229, 255, ${0.75 * a})`;
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 8; i++) {
-    const ang = (i * Math.PI) / 4 + t * 1.4;
+
+  ctx.strokeStyle = `rgba(110, 240, 255, ${0.72 * a})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.stroke();
+
+  // Swirling void tendrils
+  ctx.strokeStyle = `rgba(243, 229, 255, ${0.82 * a})`;
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 10; i++) {
+    const ang = (i * Math.PI) / 5 + t * 2.1;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(ang) * r * 0.45, Math.sin(ang) * r * 0.45);
-    ctx.lineTo(Math.cos(ang) * r * 1.05, Math.sin(ang) * r * 1.05);
+    ctx.moveTo(Math.cos(ang) * r * 0.35, Math.sin(ang) * r * 0.35);
+    ctx.lineTo(Math.cos(ang + 0.2) * r * 1.06, Math.sin(ang + 0.2) * r * 1.06);
     ctx.stroke();
   }
   ctx.restore();
@@ -472,14 +529,12 @@ export function drawWarpBlinkEffect(
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // Origin violet burst ring
   ctx.strokeStyle = `rgba(180, 112, 255, ${0.9 * a})`;
   ctx.lineWidth = 2.8;
   ctx.beginPath();
   ctx.ellipse(sx, sy, rOrigin, rOrigin * 0.56, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Glowing warp streak + afterimage pulses along path
   ctx.strokeStyle = `rgba(110, 240, 255, ${0.72 * a})`;
   ctx.lineWidth = Math.max(2, (1 - t) * 10);
   ctx.lineCap = 'round';
@@ -502,7 +557,6 @@ export function drawWarpBlinkEffect(
     ctx.fill();
   }
 
-  // Destination cyan arrival burst
   ctx.fillStyle = `rgba(94, 240, 255, ${0.26 * a})`;
   ctx.beginPath();
   ctx.ellipse(dx, dy, rArrive * 0.8, rArrive * 0.44, 0, 0, Math.PI * 2);
@@ -519,23 +573,48 @@ export function drawWarpBlinkEffect(
 export function drawFirstAidEffect(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number): void {
   const a = 1 - t;
   ctx.save();
-  ctx.strokeStyle = `rgba(128, 255, 178, ${a})`;
-  ctx.lineWidth = 2.6;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = `rgba(110, 255, 178, ${a})`;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.ellipse(x, y - t * scale * 0.9, scale * (0.35 + t * 0.55), scale * (0.2 + t * 0.3), 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y - t * scale * 0.95, scale * (0.35 + t * 0.6), scale * (0.2 + t * 0.32), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(210, 255, 230, ${0.85 * a})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(x, y - t * scale * 0.5, scale * (0.22 + t * 0.45), scale * (0.12 + t * 0.24), 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
 
 export function drawMagnumBreakEffect(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, t: number): void {
   const a = 1 - t;
-  const r = scale * (0.45 + t * 2.25);
+  const r = scale * (0.48 + t * 2.45);
   ctx.save();
-  ctx.fillStyle = `rgba(255, 112, 32, ${0.42 * a})`;
+  ctx.globalCompositeOperation = 'lighter';
+  // Expanding fire dome
+  ctx.fillStyle = `rgba(255, 98, 28, ${0.44 * a})`;
   ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.56, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = `rgba(255, 224, 96, ${a})`;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = Math.max(2, 4.5 * a);
   ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
+  // Inner secondary blast ring
+  ctx.strokeStyle = `rgba(255, 255, 220, ${0.9 * a})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(x, y, r * 0.6, r * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+  // Rising flame tongues
+  for (let i = 0; i < 6; i++) {
+    const ang = (i * Math.PI) / 3 + t * 1.2;
+    const fx = x + Math.cos(ang) * r * 0.68;
+    const fy = y + Math.sin(ang) * r * 0.38;
+    ctx.fillStyle = `rgba(255, 190, 64, ${0.85 * a})`;
+    ctx.beginPath();
+    ctx.moveTo(fx - 5, fy);
+    ctx.lineTo(fx, fy - scale * (0.4 + t * 0.9) * a);
+    ctx.lineTo(fx + 5, fy);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.restore();
 }
 

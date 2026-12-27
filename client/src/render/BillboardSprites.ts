@@ -10,7 +10,12 @@ import {
 } from '@rpg/shared';
 import type { ClientEntity } from '../net/WorldStateStore.js';
 import type { AssetManifest } from './AssetManifest.js';
-import { getHeroWalkBackSheet, getHeroWalkFrontSheet } from './HeroWalkSheets.js';
+import {
+  getChestSheet,
+  getHeroActionsSheet,
+  getHeroWalkBackSheet,
+  getHeroWalkFrontSheet,
+} from './HeroWalkSheets.js';
 import type { IsoProjection, ScreenPoint } from './IsoProjection.js';
 import {
   getSelfWorldPos,
@@ -20,6 +25,8 @@ import {
 import { resolveEightDirSpriteIndex, type BaseDir5 } from './SpriteDirections.js';
 
 interface DrawEntry { ent: ClientEntity; sx: number; sy: number; depth: number; }
+
+const WALK_CADENCE = [1, 0, 3, 2] as const;
 
 function getDropRarityColor(itemId: number): string {
   if (itemId === ITEM_ID.GOLDEN_PORING_CARD || itemId === ITEM_ID.STARWOOD_STAFF || itemId === ITEM_ID.NOVA_LOOP) return '#ffcc40';
@@ -134,6 +141,7 @@ export class BillboardSprites {
     selfPos: { x: number; y: number },
     nowMs: number,
   ): void {
+    const realNowMs = performance.now();
     const isSelf = ent.entityId === store.selfId;
     const isTarget = ent.entityId === store.selectedTargetId;
     const worldDir8 = ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK;
@@ -175,11 +183,11 @@ export class BillboardSprites {
       ctx.restore();
     }
 
-    const isFlashing = ent.hitFlashUntilMs > nowMs && !isDead;
-    const recoilX = isFlashing ? Math.sin(nowMs * 0.09) * 2.8 : 0;
+    const isFlashing = ent.hitFlashUntilMs > realNowMs && !isDead;
+    const recoilX = isFlashing ? Math.sin(realNowMs * 0.09) * 3.4 : 0;
 
     if (ent.kind === ENTITY_KIND.PLAYER) {
-      this.drawPlayer(ctx, ent, sx, sy, scale, store, baseDir5, mirrorX, isSelf, isDead, isFlashing, recoilX, nowMs);
+      this.drawPlayer(ctx, ent, sx, sy, scale, store, baseDir5, screenDir8, isSelf, isDead, isFlashing, recoilX, nowMs, realNowMs);
     } else if (ent.kind === ENTITY_KIND.MONSTER) {
       this.drawMonster(ctx, ent, sx, sy, scale, baseDir5, mirrorX, isDead, isFlashing, isTarget, recoilX, nowMs);
     } else if (ent.kind === ENTITY_KIND.NPC) {
@@ -187,8 +195,8 @@ export class BillboardSprites {
     } else if (ent.kind === ENTITY_KIND.PORTAL) {
       this.drawPortal(ctx, ent, sx, sy, scale, nowMs);
     } else if (ent.kind === ENTITY_KIND.CHEST) {
-      const near = Math.hypot(ent.renderX - selfPos.x, ent.renderY - selfPos.y) <= 2.6;
-      this.drawChest(ctx, sx, sy, scale, isChestOpened(store, ent.archetypeOrItemId || ent.entityId), near);
+      const near = Math.hypot(ent.renderX - selfPos.x, ent.renderY - selfPos.y) <= 2.8;
+      this.drawChest(ctx, sx, sy, scale, isChestOpened(store, ent.archetypeOrItemId || ent.entityId), near, nowMs);
     } else if (ent.kind === ENTITY_KIND.GROUND_DROP) {
       this.drawGroundDrop(ctx, ent, sx, sy, scale, nowMs);
     }
@@ -196,19 +204,24 @@ export class BillboardSprites {
 
   private drawPlayer(
     ctx: CanvasRenderingContext2D, ent: ClientEntity, sx: number, sy: number, scale: number,
-    store: RenderStoreView, baseDir5: BaseDir5, mirrorX: boolean,
-    isSelf: boolean, isDead: boolean, isFlashing: boolean, recoilX: number, nowMs: number,
+    store: RenderStoreView, baseDir5: BaseDir5, screenDir8: number,
+    isSelf: boolean, isDead: boolean, isFlashing: boolean, recoilX: number, nowMs: number, realNowMs: number,
   ): void {
+    // Hero sheets natively face left; mirror horizontally when moving/facing right (NE, E, SE)
+    const heroMirrorX = screenDir8 >= 1 && screenDir8 <= 3;
+    const facingSign = heroMirrorX ? 1 : -1;
+
     const localSpeed = isSelf ? Math.hypot(store.localMoveWx, store.localMoveWy) : 0;
     const localWalking = isSelf && localSpeed > 0.08;
     const sprinting = isSelf && localSpeed > 1.15;
-    const isDashing = isSelf && store.dashStartAtMs > 0 && nowMs - store.dashStartAtMs < store.dashDurationMs;
-    const jumpZ = isSelf && !isDead ? store.getSelfJumpZ(nowMs) : 0;
+    const isDashing = isSelf && store.dashStartAtMs > 0 && realNowMs - store.dashStartAtMs < store.dashDurationMs;
+    const jumpZ = isSelf && !isDead ? store.getSelfJumpZ(realNowMs) : 0;
     const defending = isSelf && !!store.defendActive && !isDead;
     const walking = !isDead && (ent.animState === ENTITY_ANIM_STATE.WALK || localWalking || isDashing);
-    const atkAge = isSelf && store.lastAttackAtMs > 0 ? nowMs - store.lastAttackAtMs : 9999;
+    const atkAge = isSelf && store.lastAttackAtMs > 0 ? realNowMs - store.lastAttackAtMs : 9999;
     const attacking = !isDead && (ent.animState === ENTITY_ANIM_STATE.ATTACK || atkAge < 260);
     const atkProg = attacking ? Math.min(1, atkAge / 240) : 0;
+    const hurtActive = !isDead && (ent.animState === ENTITY_ANIM_STATE.HIT || isFlashing);
 
     // Grounded contact shadow (stays on ground and shrinks gently while jumping)
     const jumpShadowMul = Math.max(0.58, 1 - jumpZ * 0.24);
@@ -218,39 +231,52 @@ export class BillboardSprites {
     ctx.ellipse(sx, sy + 2, scale * shadowScale, scale * 0.16 * jumpShadowMul, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4-frame Modern RO Mobile painted HD 2D chibi walk sheets (front 3/4 + back 3/4)
     const walkSheet = baseDir5 >= 3 ? getHeroWalkBackSheet() : getHeroWalkFrontSheet();
+    const actionSheet = getHeroActionsSheet();
     const breathWave = Math.sin(nowMs * 0.003 + ent.entityId);
     const jumpLiftPx = jumpZ * scale * 0.92;
-    const scaleY = isDead ? 0.65 : jumpZ > 0.1 ? 1.04 : walking ? 1 : 1 + breathWave * 0.014;
-    const scaleX = isDead ? 1.15 : jumpZ > 0.1 ? 0.96 : 1 - (scaleY - 1) * 0.55;
-    const dashSkew = isDashing ? (mirrorX ? 0.14 : -0.14) : 0;
+    const scaleY = isDead ? 0.65 : jumpZ > 0.1 ? 1.04 : hurtActive ? 0.94 : walking ? 1 : 1 + breathWave * 0.014;
+    const scaleX = isDead ? 1.15 : jumpZ > 0.1 ? 0.96 : hurtActive ? 1.06 : 1 - (scaleY - 1) * 0.55;
+    const walkLean = walking && !isDashing ? facingSign * -0.035 : 0;
+    const dashSkew = isDashing ? facingSign * -0.14 : hurtActive ? facingSign * 0.1 : walkLean;
+    const lungeX = attacking ? Math.sin(atkProg * Math.PI) * scale * 0.22 * facingSign : 0;
+    const hurtKnockX = hurtActive ? -facingSign * 4.5 : 0;
+    const drawX = sx + recoilX + lungeX + hurtKnockX;
+    const drawY = sy + 5 - jumpLiftPx;
+    const w = scale * 1.56;
+    const h = scale * 1.56;
 
     if (isDead) ctx.globalAlpha = 0.5;
-    if (isDrawableSprite(walkSheet)) {
+    if ((hurtActive || attacking) && isDrawableSprite(actionSheet)) {
+      const cellW = Math.floor(actionSheet.naturalWidth / 2);
+      const cellH = actionSheet.naturalHeight;
+      const cellIdx = hurtActive ? 1 : 0;
+      this.drawAnchoredSprite(
+        ctx, actionSheet, drawX, drawY, w, h, heroMirrorX,
+        scaleX, scaleY, dashSkew, cellIdx * cellW, 0, cellW, cellH, isFlashing,
+      );
+    } else if (isDrawableSprite(walkSheet)) {
       const cells = 4;
       const cellW = Math.floor(walkSheet.naturalWidth / cells);
       const cellH = walkSheet.naturalHeight;
-      const animRate = isDashing ? 0.018 : sprinting ? 0.014 : 0.010;
+      const animRate = isDashing ? 0.014 : sprinting ? 0.010 : 0.0074;
       const cellIdx = jumpZ > 0.08
         ? 0
         : walking
-          ? Math.floor((nowMs * animRate + ent.entityId) % cells)
+          ? WALK_CADENCE[Math.floor((nowMs * animRate + ent.entityId) % 4)]!
           : 1;
-      const w = scale * 1.56;
-      const h = scale * 1.56;
       this.drawAnchoredSprite(
-        ctx, walkSheet, sx + recoilX, sy + 5 - jumpLiftPx, w, h, mirrorX,
+        ctx, walkSheet, drawX, drawY, w, h, heroMirrorX,
         scaleX, scaleY, dashSkew, cellIdx * cellW, 0, cellW, cellH, isFlashing,
       );
     } else {
       const sheet = this.assets.getPlayerSheet();
       if (isDrawableSprite(sheet)) {
-        const w = scale * 1.48;
-        const h = scale * 1.72;
+        const pw = scale * 1.48;
+        const ph = scale * 1.72;
         const footTrim = this.assets.getFootTrimRatio('player_novice', 0, 1);
         this.drawAnchoredSprite(
-          ctx, sheet, sx + recoilX, sy + 4 + footTrim * h - jumpLiftPx, w, h, mirrorX,
+          ctx, sheet, drawX, sy + 4 + footTrim * ph - jumpLiftPx, pw, ph, heroMirrorX,
           scaleX, scaleY, dashSkew, 0, 0, 0, 0, isFlashing,
         );
       }
@@ -272,15 +298,14 @@ export class BillboardSprites {
 
     if (attacking && atkProg < 0.95) {
       const slashAlpha = 1 - atkProg;
-      const dirSign = mirrorX ? -1 : 1;
-      const startA = dirSign > 0 ? -1.1 + atkProg * 0.6 : Math.PI - 0.5 - atkProg * 0.6;
-      const endA = dirSign > 0 ? 0.65 + atkProg * 0.5 : Math.PI + 1.2 - atkProg * 0.5;
+      const startA = facingSign > 0 ? -1.1 + atkProg * 0.6 : Math.PI - 0.5 - atkProg * 0.6;
+      const endA = facingSign > 0 ? 0.65 + atkProg * 0.5 : Math.PI + 1.2 - atkProg * 0.5;
       ctx.save();
       ctx.strokeStyle = `rgba(110, 245, 255, ${0.82 * slashAlpha})`;
       ctx.lineWidth = 3.8 * (1 - atkProg * 0.5);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(sx, sy - scale * 0.65 - jumpLiftPx, scale * 0.56, Math.min(startA, endA), Math.max(startA, endA));
+      ctx.arc(drawX, sy - scale * 0.65 - jumpLiftPx, scale * 0.56, Math.min(startA, endA), Math.max(startA, endA));
       ctx.stroke();
       ctx.restore();
     }
@@ -425,18 +450,108 @@ export class BillboardSprites {
     ctx.restore();
   }
 
-  private drawChest(ctx: CanvasRenderingContext2D, sx: number, sy: number, scale: number, opened: boolean, near: boolean): void {
-    const w = scale * 0.68;
-    const h = scale * 0.42;
-    ctx.fillStyle = '#1f2536'; ctx.fillRect(sx - w * 0.5, sy - h, w, h);
-    ctx.strokeStyle = opened ? '#3d4a66' : '#5ee8ff'; ctx.lineWidth = 1.6;
-    ctx.strokeRect(sx - w * 0.5, sy - h, w, h);
-    if (opened) {
-      ctx.fillStyle = '#2e3852'; ctx.fillRect(sx - w * 0.5, sy - h - 7, w, 7);
+  private drawChest(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    scale: number,
+    opened: boolean,
+    near: boolean,
+    nowMs: number,
+  ): void {
+    // Contact shadow
+    ctx.fillStyle = 'rgba(8, 10, 20, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 3, scale * 0.46, scale * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const chestSheet = getChestSheet();
+    const size = scale * 1.08;
+    if (isDrawableSprite(chestSheet)) {
+      const cellW = Math.floor(chestSheet.naturalWidth / 2);
+      const cellH = chestSheet.naturalHeight;
+      const cellIdx = opened ? 1 : 0;
+      this.drawAnchoredSprite(
+        ctx, chestSheet, sx, sy + 6, size, size, false, 1, 1, 0,
+        cellIdx * cellW, 0, cellW, cellH, false,
+      );
     } else {
-      ctx.fillStyle = '#ffd254'; ctx.fillRect(sx - 3, sy - h * 0.55, 6, 5);
-      if (near) this.drawPillLabel(ctx, sx, sy - h - 14, '2× Tap Open', '#fff2b0', 'rgba(12, 16, 30, 0.88)');
+      const w = scale * 0.72;
+      const h = scale * 0.46;
+      ctx.fillStyle = '#4a301e'; ctx.fillRect(sx - w * 0.5, sy - h, w, h);
+      ctx.strokeStyle = opened ? '#6a5b4a' : '#ffd254'; ctx.lineWidth = 2;
+      ctx.strokeRect(sx - w * 0.5, sy - h, w, h);
+      if (!opened) {
+        ctx.fillStyle = '#ffd254'; ctx.fillRect(sx - 3, sy - h * 0.55, 6, 6);
+      }
     }
+
+    // Pure animated double-tap hand icon when near an unopened chest (no text)
+    if (!opened && near) {
+      this.drawDoubleTapHandIcon(ctx, sx, sy - size * 0.96, nowMs);
+    }
+  }
+
+  private drawDoubleTapHandIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, nowMs: number): void {
+    const cycle = (nowMs % 1450) / 1450; // 0..0.24 tap1, 0.28..0.52 tap2, 0.52..1.0 idle
+    const tap1 = cycle < 0.22 ? Math.sin((cycle / 0.22) * Math.PI) : 0;
+    const tap2 = cycle >= 0.28 && cycle < 0.50 ? Math.sin(((cycle - 0.28) / 0.22) * Math.PI) : 0;
+    const press = Math.max(tap1, tap2);
+    const pressY = press * 4.5;
+
+    ctx.save();
+    // Dual ripple rings on tap 1 and tap 2
+    if (cycle < 0.36) {
+      const rt = cycle / 0.36;
+      ctx.strokeStyle = `rgba(110, 245, 255, ${(1 - rt) * 0.9})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx - 2, cy + 2, 4 + rt * 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (cycle >= 0.28 && cycle < 0.68) {
+      const rt = (cycle - 0.28) / 0.40;
+      ctx.strokeStyle = `rgba(255, 224, 102, ${(1 - rt) * 0.95})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx - 2, cy + 2, 4 + rt * 13, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Soft circular badge behind icon for contrast
+    ctx.fillStyle = 'rgba(10, 16, 32, 0.72)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = press > 0.2 ? 'rgba(255, 224, 102, 0.9)' : 'rgba(110, 240, 255, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Stylized pointing hand tapping downward
+    ctx.translate(cx, cy + pressY - 2);
+    ctx.fillStyle = '#fff5e0';
+    ctx.strokeStyle = '#182238';
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    // Index finger pointing up-left toward ripple center
+    ctx.moveTo(-2, -6);
+    ctx.lineTo(-2, 1);
+    ctx.lineTo(1, 0);
+    ctx.lineTo(3, 1);
+    ctx.lineTo(5, 2);
+    ctx.lineTo(6, 7);
+    ctx.quadraticCurveTo(5, 10, 1, 10);
+    ctx.lineTo(-3, 10);
+    ctx.quadraticCurveTo(-6, 9, -6, 5);
+    ctx.lineTo(-6, 2);
+    ctx.lineTo(-4, 2);
+    ctx.lineTo(-4, -6);
+    ctx.quadraticCurveTo(-3, -7.5, -2, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawGroundDrop(ctx: CanvasRenderingContext2D, ent: ClientEntity, sx: number, sy: number, scale: number, nowMs: number): void {

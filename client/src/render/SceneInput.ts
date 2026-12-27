@@ -136,6 +136,11 @@ export function bindSceneInputs(
       pointerDownPos = null;
       pointerMoved = false;
       if (ev.type === 'pointerup') {
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        if (under && under.closest('#btn-cancel-cast')) {
+          callbacks.onCancelAim?.();
+          return;
+        }
         const tile = proj.screenToClampedTile(sx, sy);
         const entity = callbacks.hitTestEntity(sx, sy);
         callbacks.onAimConfirm?.(sx, sy, tile, entity);

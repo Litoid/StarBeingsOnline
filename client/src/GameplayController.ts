@@ -31,15 +31,16 @@ export const KAFRA_FALLBACK_ENTITY_ID = 2002;
 const AUTO_ATTACK_CD_MS = 520;
 const CAST_LOCK_MS = SKILL_CAST_TICKS * TICK_MS;
 
+// Aligned with IsoProjection.worldVecToDir8 (0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW)
 export const DIR8_OFFSETS: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [1, 1],
-  [1, 0],
-  [1, -1],
   [0, -1],
-  [-1, -1],
-  [-1, 0],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+  [0, 1],
   [-1, 1],
+  [-1, 0],
+  [-1, -1],
 ];
 
 export interface GameplayActionContext {
@@ -230,7 +231,7 @@ export function triggerSpellSlot(
 
   // Tap 1: Arm spell & place preview marker forward so player sees it's ready
   store.aimSpellId = spellId;
-  const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+  const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
   const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
   const castDist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
   store.aimTx = clampTile(store.selfTx + dx * castDist);
@@ -270,7 +271,7 @@ export function confirmAimedSpell(
       ty = clampTile(Math.round(sy + (dy / dist) * 2.0));
     }
   } else {
-    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
     const [ox, oy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
     tx = clampTile(store.selfTx + ox * 3);
     ty = clampTile(store.selfTy + oy * 3);
