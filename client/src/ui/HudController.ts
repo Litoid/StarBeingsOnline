@@ -27,6 +27,8 @@ export interface HudCallbacks {
   onToggleMute: () => boolean | void;
   onRequestRespawn: () => void;
   onTriggerDash?: () => void;
+  onTriggerJump?: () => void;
+  onSetDefend?: (active: boolean) => void;
   onTriggerSpellSlot?: (hotbarSlot: number, spellId: number) => void;
   onSpellAimDrag?: (hotbarSlot: number, spellId: number, dx: number, dy: number) => void;
   onSpellAimRelease?: (hotbarSlot: number, spellId: number, dx: number, dy: number, wasDragged: boolean) => void;
@@ -87,6 +89,8 @@ export class HudController {
     this.minimap = new HudMinimap(this.store);
     this.hotbar = new HudHotbar(this.store, {
       onTriggerDash: () => this.callbacks.onTriggerDash?.(),
+      onTriggerJump: () => this.callbacks.onTriggerJump?.(),
+      onSetDefend: (active) => this.callbacks.onSetDefend?.(active),
       onTriggerSpellSlot: (slot, spellId) => {
         if (this.callbacks.onTriggerSpellSlot) {
           this.callbacks.onTriggerSpellSlot(slot, spellId);

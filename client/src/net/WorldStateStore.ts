@@ -12,7 +12,7 @@ import { isBlockedMapTile } from '../render/TwilightMaps.js';
 export const MAX_CLIENT_ENTITIES = 600;
 const FREE_WALK_TILES_PER_SEC = 5.0;
 const ENTITY_GLIDE_TILES_PER_SEC = 5.2;
-const DASH_GLIDE_TILES_PER_SEC = 22.0;
+const DASH_GLIDE_TILES_PER_SEC = 18.0;
 
 function deltaToDir8(dx: number, dy: number): number {
   const sx = Math.sign(dx);
@@ -92,6 +92,15 @@ export class WorldStateStore {
   lastCastAtMs = 0;
   castLockUntilMs = 0;
   lastDashAtMs = 0;
+  dashStartAtMs = 0;
+  dashDurationMs = 240;
+  dashFromX = 0;
+  dashFromY = 0;
+  dashToX = 0;
+  dashToY = 0;
+  jumpStartAtMs = 0;
+  jumpDurationMs = 460;
+  defendActive = false;
   aimTx = -1;
   aimTy = -1;
   aimSpellId = 0;
@@ -122,6 +131,13 @@ export class WorldStateStore {
 
   getActiveEntityCount(): number { return this.activeCount; }
   setFreezeMode(frozen: boolean): void { this.freezeMode = frozen; }
+
+  getSelfJumpZ(nowMs: number): number {
+    if (this.jumpStartAtMs <= 0) return 0;
+    const t = (nowMs - this.jumpStartAtMs) / this.jumpDurationMs;
+    if (t < 0 || t >= 1) return 0;
+    return Math.sin(t * Math.PI) * 1.25;
+  }
 
   setLocalMoveInput(wx: number, wy: number, dir8: number): void {
     this.localMoveWx = wx;
@@ -237,6 +253,9 @@ export class WorldStateStore {
     this.selectedTy = -1;
     this.autoAttackTargetId = 0;
     this.castLockUntilMs = 0;
+    this.dashStartAtMs = 0;
+    this.jumpStartAtMs = 0;
+    this.defendActive = false;
     this.clearEntities();
   }
 
@@ -356,6 +375,7 @@ export class WorldStateStore {
         this.selfHp = 0;
         this.deathAtMs = nowMs;
         this.autoAttackTargetId = 0;
+        this.defendActive = false;
       }
       if ((flags & COMBAT_EVENT_FLAG_BITS.RESPAWNED_TOWN) !== 0) {
         this.playerDead = false;
@@ -439,7 +459,7 @@ export class WorldStateStore {
 
   stepInterpolation(dtSec: number): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const isDashing = this.lastDashAtMs > 0 && nowMs - this.lastDashAtMs < 350;
+    const isDashing = this.dashStartAtMs > 0 && nowMs - this.dashStartAtMs < this.dashDurationMs;
     const glideStep = (isDashing ? DASH_GLIDE_TILES_PER_SEC : ENTITY_GLIDE_TILES_PER_SEC) * dtSec;
     const freeStep = FREE_WALK_TILES_PER_SEC * dtSec;
     const hasLocalMove = !this.playerDead && !this.freezeMode && (this.localMoveWx !== 0 || this.localMoveWy !== 0);
@@ -448,9 +468,18 @@ export class WorldStateStore {
       const ent = this.entities[i];
       if (!ent || !ent.active) continue;
 
+      if (ent.entityId === this.selfId && isDashing) {
+        const t = Math.max(0, Math.min(1, (nowMs - this.dashStartAtMs) / this.dashDurationMs));
+        const ease = 1 - (1 - t) * (1 - t);
+        ent.renderX = this.dashFromX + (this.dashToX - this.dashFromX) * ease;
+        ent.renderY = this.dashFromY + (this.dashToY - this.dashFromY) * ease;
+        continue;
+      }
+
       if (ent.entityId === this.selfId && hasLocalMove) {
-        const nextX = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderX + this.localMoveWx * freeStep));
-        const nextY = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderY + this.localMoveWy * freeStep));
+        const speedMul = this.defendActive ? 0.55 : 1.0;
+        const nextX = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderX + this.localMoveWx * freeStep * speedMul));
+        const nextY = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderY + this.localMoveWy * freeStep * speedMul));
         if (!isBlockedMapTile(this.currentMapId, nextX, nextY)) {
           ent.renderX = nextX;
           ent.renderY = nextY;

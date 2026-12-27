@@ -1,5 +1,5 @@
 // made by alienGraphs | client/src/ui/HudTopLeft.ts
-import { SESSION_STATE, getQuestStageSpec, type SessionStateCode } from '@rpg/shared';
+import { MAP_ID, SESSION_STATE, getQuestStageSpec, isInSafeZone, type SessionStateCode } from '@rpg/shared';
 import type { WorldStateStore } from '../net/WorldStateStore.js';
 import {
   createBagIcon,
@@ -30,35 +30,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const XP_RADIUS = 32;
 const XP_CIRC = 2 * Math.PI * XP_RADIUS;
 
-function createFullscreenIcon(size: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', `${size}`);
-  svg.setAttribute('height', `${size}`);
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.1');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3');
-  svg.appendChild(path);
-  return svg;
-}
-
-function toggleFullscreen(): void {
-  const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => Promise<void> };
-  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
-  if (document.fullscreenElement || doc.webkitFullscreenElement) {
-    if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});
-    else if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen();
-  } else {
-    if (root.requestFullscreen) void root.requestFullscreen().catch(() => {});
-    else if (root.webkitRequestFullscreen) void root.webkitRequestFullscreen();
-  }
-}
-
-// ===== TOP-LEFT REACTIVE PORTRAIT, VITALS & QUEST TRACKER =====
+// ===== TOP-LEFT REACTIVE PORTRAIT, VITALS, BUFF DOTS & QUEST TRACKER =====
 export class HudTopLeft {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
@@ -77,6 +49,7 @@ export class HudTopLeft {
   private hpTextEl!: HTMLSpanElement;
   private mpFillEl!: HTMLDivElement;
   private mpTextEl!: HTMLSpanElement;
+  private buffDots: HTMLSpanElement[] = [];
   private questTitleEl!: HTMLSpanElement;
   private questObjEl!: HTMLDivElement;
   private questProgEl!: HTMLDivElement;
@@ -119,7 +92,7 @@ export class HudTopLeft {
       this.sessionBadgeEl.textContent = 'ACTIVE';
     } else if (state === SESSION_STATE.GHOST_IDLE) {
       this.sessionBadgeEl.className = 'ro-badge ro-badge-ghost';
-      this.sessionBadgeEl.textContent = 'GHOST IDLE · 0 COST';
+      this.sessionBadgeEl.textContent = 'GHOST IDLE';
     } else if (state === SESSION_STATE.RESYNCING) {
       this.sessionBadgeEl.className = 'ro-badge ro-badge-ghost';
       this.sessionBadgeEl.textContent = 'CHANNELING';
@@ -151,6 +124,19 @@ export class HudTopLeft {
     this.portraitWrapEl.classList.toggle('is-hit', isHit);
     this.portraitWrapEl.classList.toggle('is-casting', isCasting);
     this.portraitWrapEl.classList.toggle('is-low-hp', isLowHp);
+
+    // Update 5 status/buff dots under player bar
+    const inSafe = this.store.currentMapId === MAP_ID.STARHAVEN_BASE || isInSafeZone(this.store.selfTx, this.store.selfTy);
+    const dotStates = [
+      inSafe,
+      !!this.store.defendActive,
+      this.store.aimSpellId > 0,
+      nowMs >= this.store.castLockUntilMs,
+      !this.store.playerDead && hpRatio >= 0.3,
+    ];
+    for (let i = 0; i < this.buffDots.length; i++) {
+      this.buffDots[i]?.classList.toggle('is-on', !!dotStates[i]);
+    }
 
     const mood = this.pickMood(nowMs);
     if (mood !== this.lastMood) {
@@ -251,15 +237,25 @@ export class HudTopLeft {
     const toggles = document.createElement('div');
     toggles.className = 'spark-toggle-row';
     toggles.append(
-      this.makeToggleBtn('btn-toggle-inv', 'Bag (I)', 'spark-btn-bag', createBagIcon(16), this.actions.onToggleBag),
-      this.makeToggleBtn('btn-toggle-stats', 'Stats (C)', 'spark-btn-stats', createStatsIcon(16), this.actions.onToggleStats),
-      this.makeToggleBtn('btn-toggle-spells', 'Spellbook (K)', 'spark-btn-spells', createSpellbookIcon(16), this.actions.onToggleSpellbook),
-      this.makeToggleBtn('btn-toggle-emote', 'Emotes (Enter)', 'spark-btn-emote', createEmoteIcon(16), this.actions.onToggleEmotes),
-      this.makeToggleBtn('btn-toggle-settings', 'Settings (Esc)', 'spark-btn-settings', createSettingsIcon(16), this.actions.onToggleSettings),
-      this.makeToggleBtn('btn-toggle-fullscreen', 'Fullscreen', 'spark-btn-fs', createFullscreenIcon(15), toggleFullscreen),
+      this.makeToggleBtn('btn-toggle-inv', 'Bag (I)', 'spark-btn-bag', createBagIcon(15), this.actions.onToggleBag),
+      this.makeToggleBtn('btn-toggle-stats', 'Stats (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
+      this.makeToggleBtn('btn-toggle-spells', 'Spellbook (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
+      this.makeToggleBtn('btn-toggle-emote', 'Emotes (Enter)', 'spark-btn-emote', createEmoteIcon(15), this.actions.onToggleEmotes),
+      this.makeToggleBtn('btn-toggle-settings', 'Settings (Esc)', 'spark-btn-settings', createSettingsIcon(15), this.actions.onToggleSettings),
     );
 
-    vitals.append(nameRow, hpBar.bar, mpBar.bar, toggles);
+    const buffRow = document.createElement('div');
+    buffRow.className = 'spark-buff-dots';
+    const dotTitles = ['Safe Zone', 'Shield Guard', 'Spell Armed', 'Cast Ready', 'Vitals Healthy'];
+    for (let i = 0; i < 5; i++) {
+      const dot = document.createElement('span');
+      dot.className = `spark-buff-dot spark-buff-dot-${i + 1}`;
+      dot.title = dotTitles[i] ?? '';
+      this.buffDots.push(dot);
+      buffRow.appendChild(dot);
+    }
+
+    vitals.append(nameRow, hpBar.bar, mpBar.bar, toggles, buffRow);
     heroRow.append(this.portraitWrapEl, vitals);
 
     const questBox = document.createElement('div');

@@ -10,6 +10,7 @@ import {
 } from '@rpg/shared';
 import type { ClientEntity } from '../net/WorldStateStore.js';
 import type { AssetManifest } from './AssetManifest.js';
+import { getHeroWalkBackSheet, getHeroWalkFrontSheet } from './HeroWalkSheets.js';
 import type { IsoProjection, ScreenPoint } from './IsoProjection.js';
 import {
   getSelfWorldPos,
@@ -201,59 +202,73 @@ export class BillboardSprites {
     const localSpeed = isSelf ? Math.hypot(store.localMoveWx, store.localMoveWy) : 0;
     const localWalking = isSelf && localSpeed > 0.08;
     const sprinting = isSelf && localSpeed > 1.15;
-    const walking = !isDead && (ent.animState === ENTITY_ANIM_STATE.WALK || localWalking);
+    const isDashing = isSelf && store.dashStartAtMs > 0 && nowMs - store.dashStartAtMs < store.dashDurationMs;
+    const jumpZ = isSelf && !isDead ? store.getSelfJumpZ(nowMs) : 0;
+    const defending = isSelf && !!store.defendActive && !isDead;
+    const walking = !isDead && (ent.animState === ENTITY_ANIM_STATE.WALK || localWalking || isDashing);
     const atkAge = isSelf && store.lastAttackAtMs > 0 ? nowMs - store.lastAttackAtMs : 9999;
     const attacking = !isDead && (ent.animState === ENTITY_ANIM_STATE.ATTACK || atkAge < 260);
     const atkProg = attacking ? Math.min(1, atkAge / 240) : 0;
 
-    // Grounded contact shadow
-    const shadowScale = sprinting ? 0.42 : 0.36;
+    // Grounded contact shadow (stays on ground and shrinks gently while jumping)
+    const jumpShadowMul = Math.max(0.58, 1 - jumpZ * 0.24);
+    const shadowScale = (sprinting || isDashing ? 0.42 : 0.36) * jumpShadowMul;
     ctx.fillStyle = isDead ? 'rgba(8, 10, 20, 0.25)' : 'rgba(8, 10, 20, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(sx, sy + 2, scale * shadowScale, scale * 0.16, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy + 2, scale * shadowScale, scale * 0.16 * jumpShadowMul, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Painted HD 2D sprite (supports horizontal multi-frame sprite sheets automatically)
-    const sheet = this.assets.getPlayerSheet();
-    const walkFreq = sprinting ? 0.018 : 0.013;
-    const strideBounce = walking ? Math.abs(Math.sin(nowMs * walkFreq + ent.entityId)) : 0;
+    // 4-frame Modern RO Mobile painted HD 2D chibi walk sheets (front 3/4 + back 3/4)
+    const walkSheet = baseDir5 >= 3 ? getHeroWalkBackSheet() : getHeroWalkFrontSheet();
     const breathWave = Math.sin(nowMs * 0.003 + ent.entityId);
-    const lift = isDead ? 0 : walking ? strideBounce * 3.2 : 0;
-    const scaleY = isDead ? 0.65 : walking ? 1 - strideBounce * 0.03 : 1 + breathWave * 0.014;
-    const scaleX = isDead ? 1.15 : 1 - (scaleY - 1) * 0.55;
+    const jumpLiftPx = jumpZ * scale * 0.92;
+    const scaleY = isDead ? 0.65 : jumpZ > 0.1 ? 1.04 : walking ? 1 : 1 + breathWave * 0.014;
+    const scaleX = isDead ? 1.15 : jumpZ > 0.1 ? 0.96 : 1 - (scaleY - 1) * 0.55;
+    const dashSkew = isDashing ? (mirrorX ? 0.14 : -0.14) : 0;
 
     if (isDead) ctx.globalAlpha = 0.5;
-    if (isDrawableSprite(sheet)) {
-      const cells = Math.max(1, Math.round(sheet.naturalWidth / Math.max(1, sheet.naturalHeight)));
-      const cellIdx = cells >= 5
-        ? Math.min(cells - 1, baseDir5)
+    if (isDrawableSprite(walkSheet)) {
+      const cells = 4;
+      const cellW = Math.floor(walkSheet.naturalWidth / cells);
+      const cellH = walkSheet.naturalHeight;
+      const animRate = isDashing ? 0.018 : sprinting ? 0.014 : 0.010;
+      const cellIdx = jumpZ > 0.08
+        ? 0
         : walking
-          ? Math.floor((nowMs * 0.009 + ent.entityId) % cells)
-          : 0;
-      const cellW = Math.floor(sheet.naturalWidth / cells);
-      const cellH = sheet.naturalHeight;
-      const w = scale * 1.48;
-      const h = scale * 1.72;
-      const footTrim = this.assets.getFootTrimRatio('player_novice', cellIdx, cells);
+          ? Math.floor((nowMs * animRate + ent.entityId) % cells)
+          : 1;
+      const w = scale * 1.56;
+      const h = scale * 1.56;
       this.drawAnchoredSprite(
-        ctx, sheet, sx + recoilX, sy + 4 + footTrim * h - lift, w, h, mirrorX,
-        scaleX, scaleY, 0, cellIdx * cellW, 0, cellW, cellH, isFlashing,
+        ctx, walkSheet, sx + recoilX, sy + 5 - jumpLiftPx, w, h, mirrorX,
+        scaleX, scaleY, dashSkew, cellIdx * cellW, 0, cellW, cellH, isFlashing,
       );
     } else {
-      const frameIdx = walking ? Math.floor((nowMs * 0.01) % 4) : 0;
-      const sprite = this.assets.getPlayerSprite(frameIdx, baseDir5, ent.animState);
-      if (isDrawableSprite(sprite)) {
-        const isHiRes = sprite instanceof HTMLImageElement;
-        const w = scale * (isHiRes ? 1.48 : 1.15);
-        const h = scale * (isHiRes ? 1.72 : 1.35);
-        const footTrim = isHiRes ? this.assets.getFootTrimRatio('player_novice', 0, 1) : 0;
+      const sheet = this.assets.getPlayerSheet();
+      if (isDrawableSprite(sheet)) {
+        const w = scale * 1.48;
+        const h = scale * 1.72;
+        const footTrim = this.assets.getFootTrimRatio('player_novice', 0, 1);
         this.drawAnchoredSprite(
-          ctx, sprite, sx + recoilX, sy + 4 + footTrim * h - lift, w, h, mirrorX,
-          scaleX, scaleY, 0, 0, 0, 0, 0, isFlashing,
+          ctx, sheet, sx + recoilX, sy + 4 + footTrim * h - jumpLiftPx, w, h, mirrorX,
+          scaleX, scaleY, dashSkew, 0, 0, 0, 0, isFlashing,
         );
       }
     }
     ctx.globalAlpha = 1;
+
+    if (defending) {
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.014);
+      ctx.save();
+      ctx.fillStyle = `rgba(90, 220, 255, ${0.14 + pulse * 0.08})`;
+      ctx.strokeStyle = `rgba(128, 240, 255, ${0.72 + pulse * 0.25})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy - scale * 0.62 - jumpLiftPx, scale * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (attacking && atkProg < 0.95) {
       const slashAlpha = 1 - atkProg;
@@ -265,7 +280,7 @@ export class BillboardSprites {
       ctx.lineWidth = 3.8 * (1 - atkProg * 0.5);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(sx, sy - scale * 0.65, scale * 0.56, Math.min(startA, endA), Math.max(startA, endA));
+      ctx.arc(sx, sy - scale * 0.65 - jumpLiftPx, scale * 0.56, Math.min(startA, endA), Math.max(startA, endA));
       ctx.stroke();
       ctx.restore();
     }
@@ -276,7 +291,7 @@ export class BillboardSprites {
 
     const bubble = store.socialBubbles?.get(ent.entityId);
     if (bubble) {
-      let topY = sy - scale * 1.68;
+      let topY = sy - scale * 1.68 - jumpLiftPx;
       if (bubble.name) {
         this.drawPillLabel(ctx, sx, topY, bubble.name, '#dce8ff', 'rgba(10, 14, 28, 0.78)');
         topY -= 16;

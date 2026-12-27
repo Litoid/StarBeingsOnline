@@ -62,6 +62,7 @@ export class IsometricScene {
 
   private onTap: ((ev: SceneTapEvent) => void) | null = null;
   private onAimMove: ((tx: number, ty: number) => void) | null = null;
+  private onAimConfirm: ((sx: number, sy: number, tile: TileCoord, entity: ClientEntity | null) => void) | null = null;
   private onCancelAim: (() => void) | null = null;
   private hitTestEntity: ((sx: number, sy: number) => ClientEntity | null) | null = null;
   private rafId = 0;
@@ -104,11 +105,15 @@ export class IsometricScene {
     bindSceneInputs(this.canvas, this.proj, this.vfx, {
       onResize: () => this.resize(),
       hitTestEntity: (sx, sy) => (this.hitTestEntity ? this.hitTestEntity(sx, sy) : null),
+      isAimingSpell: () => (this.store.aimSpellId ?? 0) > 0,
       onTap: (sx, sy, tile, entity, tapCount) => {
         if (this.onTap) this.onTap({ sx, sy, tile, entity, tapCount });
       },
       onAimMove: (tx, ty) => {
         if (this.onAimMove) this.onAimMove(tx, ty);
+      },
+      onAimConfirm: (sx, sy, tile, entity) => {
+        if (this.onAimConfirm) this.onAimConfirm(sx, sy, tile, entity);
       },
       onCancelAim: () => {
         if (this.onCancelAim) this.onCancelAim();
@@ -118,6 +123,7 @@ export class IsometricScene {
 
   setTapHandler(cb: (ev: SceneTapEvent) => void): void { this.onTap = cb; }
   setAimMoveHandler(cb: (tx: number, ty: number) => void): void { this.onAimMove = cb; }
+  setAimConfirmHandler(cb: (sx: number, sy: number, tile: TileCoord, entity: ClientEntity | null) => void): void { this.onAimConfirm = cb; }
   setCancelAimHandler(cb: () => void): void { this.onCancelAim = cb; }
   setEntityHitTester(cb: (sx: number, sy: number) => ClientEntity | null): void { this.hitTestEntity = cb; }
   rotateCamera(deltaRad: number): void { this.proj.orbitYaw(deltaRad); }
@@ -260,12 +266,11 @@ export class IsometricScene {
     const cy = h * 0.5;
     const outerR = Math.hypot(cx, cy);
 
-    // 1. Progressive low-HP darkening + heartbeat red vignette (<50% HP)
     const hp = this.store.selfHp ?? this.store.selfMaxHp ?? 100;
     const maxHp = Math.max(1, this.store.selfMaxHp ?? 100);
     const hpRatio = Math.max(0, Math.min(1, hp / maxHp));
     if (!this.deathActive && hpRatio < 0.5) {
-      const severity = (0.5 - hpRatio) / 0.5; // 0..1
+      const severity = (0.5 - hpRatio) / 0.5;
       const pulse = 0.5 + 0.5 * Math.sin(nowMs * (0.0055 + severity * 0.0085));
       const innerR = outerR * Math.max(0.18, 0.56 - severity * 0.34);
       const redAlpha = Math.min(0.68, severity * (0.34 + pulse * 0.24));
@@ -278,7 +283,6 @@ export class IsometricScene {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 2. Sharp red screen-edge flash when getting hit (340ms decay)
     const hitAge = this.store.lastHitAtMs ? performance.now() - this.store.lastHitAtMs : 9999;
     if (hitAge >= 0 && hitAge < 340) {
       const t = 1 - hitAge / 340;

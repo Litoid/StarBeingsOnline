@@ -25,14 +25,13 @@ import {
   buildAllItemIcons,
   buildArtProvider,
   computeWasdTargetTile,
+  confirmAimedSpell,
   findKafraEntityId,
   handleCanvasTap,
   handleCombatEventPacket,
   performDirectionalAttack,
-  releaseDragSpellAim,
   tickAutoAttack,
   triggerSpellSlot,
-  updateDragSpellAim,
   type GameplayActionContext,
 } from './GameplayController.js';
 import { AttackJoystick } from './input/AttackJoystick.js';
@@ -68,6 +67,17 @@ function sumInventoryQty(qtys: Uint16Array): number {
   return total;
 }
 
+function requestAutoFullscreen(): void {
+  const doc = document as Document & { webkitFullscreenElement?: Element };
+  if (document.fullscreenElement || doc.webkitFullscreenElement) return;
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+  if (root.requestFullscreen) {
+    void root.requestFullscreen().catch(() => {});
+  } else if (root.webkitRequestFullscreen) {
+    try { void root.webkitRequestFullscreen(); } catch { /* ignore */ }
+  }
+}
+
 // ===== BOOTSTRAP =====
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
@@ -79,10 +89,17 @@ async function bootstrap(): Promise<void> {
   await assets.load();
 
   const sound = new SoundEngine();
-  const unlockAudio = (): void => sound.unlock();
-  document.addEventListener('pointerdown', unlockAudio, { passive: true });
-  document.addEventListener('touchend', unlockAudio, { passive: true });
-  document.addEventListener('keydown', unlockAudio, { passive: true });
+  let wantsFullscreen = !qaMode;
+  const onUserGesture = (): void => {
+    sound.unlock();
+    if (wantsFullscreen) {
+      wantsFullscreen = false;
+      requestAutoFullscreen();
+    }
+  };
+  document.addEventListener('pointerdown', onUserGesture, { passive: true });
+  document.addEventListener('touchend', onUserGesture, { passive: true });
+  document.addEventListener('keydown', onUserGesture, { passive: true });
 
   const store = new WorldStateStore();
   const scene = new IsometricScene(canvas, store, assets);
@@ -185,10 +202,23 @@ async function bootstrap(): Promise<void> {
     sound.playHeal();
   };
 
+  const triggerJump = (): void => {
+    if (store.playerDead) return;
+    const nowMs = performance.now();
+    if (store.jumpStartAtMs > 0 && nowMs - store.jumpStartAtMs < store.jumpDurationMs) return;
+    recordActivity();
+    store.jumpStartAtMs = nowMs;
+    const selfEnt = store.getEntityById(store.selfId);
+    scene.vfx.spawnDustPuff(selfEnt ? selfEnt.renderX : store.selfTx, selfEnt ? selfEnt.renderY : store.selfTy, 0, 0, nowMs);
+    sound.playStep();
+  };
+
+  // Smooth physical dash burst (ease-out glide + dust puffs, no instant teleport line)
   const triggerDash = (): void => {
     if (store.playerDead) return;
-    recordActivity();
     const nowMs = performance.now();
+    if (store.dashStartAtMs > 0 && nowMs - store.dashStartAtMs < store.dashDurationMs + 140) return;
+    recordActivity();
     const selfEnt = store.getEntityById(store.selfId);
     const fromX = selfEnt ? selfEnt.renderX : store.selfTx;
     const fromY = selfEnt ? selfEnt.renderY : store.selfTy;
@@ -196,18 +226,29 @@ async function bootstrap(): Promise<void> {
     const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
     let tx = store.selfTx;
     let ty = store.selfTy;
-    for (let step = 1; step <= 5; step++) {
+    for (let step = 1; step <= 4; step++) {
       const nx = clampTile(store.selfTx + dx * step);
       const ny = clampTile(store.selfTy + dy * step);
       if (isBlockedMapTile(store.currentMapId, nx, ny)) break;
       tx = nx; ty = ny;
     }
     store.lastDashAtMs = nowMs;
-    scene.vfx.spawnWarpBlink(fromX, fromY, tx, ty, nowMs);
-    scene.triggerShake(3.2, 120);
+    store.dashStartAtMs = nowMs;
+    store.dashFromX = fromX;
+    store.dashFromY = fromY;
+    store.dashToX = tx;
+    store.dashToY = ty;
+    scene.vfx.spawnDustPuff(fromX, fromY, -dx, -dy, nowMs);
+    scene.vfx.spawnDustPuff((fromX + tx) * 0.5, (fromY + ty) * 0.5, -dx, -dy, nowMs + 70);
     if (qaMode && selfEnt) { store.selfTx = tx; store.selfTy = ty; selfEnt.tx = tx; selfEnt.ty = ty; }
     else transport?.sendWarpDash(tx, ty);
     sound.playWarpDash();
+  };
+
+  const setDefend = (active: boolean): void => {
+    if (store.playerDead) { store.defendActive = false; return; }
+    store.defendActive = active;
+    if (active) recordActivity();
   };
 
   const hotkeys = new SkillHotkeyBar({
@@ -219,10 +260,9 @@ async function bootstrap(): Promise<void> {
   hud = new HudController(store, assets, hotkeys, {
     onTriggerSkill: (slotId) => triggerSpellSlot(actionCtx, slotId, store.hotbarSpells[slotId] ?? 1, true),
     onTriggerDash: triggerDash,
+    onTriggerJump: triggerJump,
+    onSetDefend: setDefend,
     onTriggerSpellSlot: (hotbarSlot, spellId) => triggerSpellSlot(actionCtx, hotbarSlot, spellId, true),
-    onSpellAimDrag: (_slot, spellId, dx, dy) => updateDragSpellAim(actionCtx, spellId, dx, dy),
-    onSpellAimRelease: (slot, spellId, dx, dy, wasDragged) =>
-      releaseDragSpellAim(actionCtx, slot, spellId, dx, dy, wasDragged),
     onSpellAimCancel: () => { store.aimSpellId = 0; },
     onUseItem: (invSlot, action) => {
       recordActivity();
@@ -258,6 +298,14 @@ async function bootstrap(): Promise<void> {
   hud.setMuted(sound.isMuted());
   hud.mount(hudLayer);
   document.getElementById('boot-fallback')?.remove();
+
+  // Spacebar desktop jump shortcut
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code === 'Space' && document.activeElement?.tagName !== 'INPUT') {
+      ev.preventDefault();
+      triggerJump();
+    }
+  });
 
   let joySprinting = false;
   const wasd = new WasdController({
@@ -336,6 +384,7 @@ async function bootstrap(): Promise<void> {
       onWelcome: (pkt) => {
         store.applyWelcome(pkt.selfId, pkt.tick, pkt.tx, pkt.ty, pkt.hp, pkt.maxHp, pkt.sp, pkt.maxSp, pkt.graceTicks);
         syncZoneAudio();
+        if (!qaMode) { wantsFullscreen = true; requestAutoFullscreen(); }
         ghostController?.onTransportAuthenticated(pkt.tick);
         hud?.setSessionState(ghostController?.getState() ?? SESSION_STATE.ACTIVE);
         hud?.appendLog(`Connected at (${pkt.tx}, ${pkt.ty}) tick=${pkt.tick}`);
@@ -419,12 +468,19 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  const resumeConnection = (): void => { if (!qaMode && !document.hidden && activeSession) transport?.ensureConnected(); };
+  const resumeConnection = (): void => {
+    if (!qaMode && !document.hidden) {
+      wantsFullscreen = true;
+      if (activeSession) transport?.ensureConnected();
+    }
+  };
   document.addEventListener('visibilitychange', resumeConnection);
+  window.addEventListener('focus', resumeConnection);
   window.addEventListener('pageshow', resumeConnection);
   window.addEventListener('online', resumeConnection);
 
   scene.setTapHandler((ev) => handleCanvasTap(actionCtx, ev));
+  scene.setAimConfirmHandler((_sx, _sy, tile, entity) => confirmAimedSpell(actionCtx, tile, entity));
   scene.start();
 
   let lastHudMs = performance.now();
@@ -477,6 +533,7 @@ async function bootstrap(): Promise<void> {
     return;
   }
   activeSession = await promptLogin(hudLayer);
+  requestAutoFullscreen();
   hud.setPlayerName(activeSession.displayName);
   hud.appendLog(`Signed in as ${activeSession.displayName}`);
   transport.connect(false);

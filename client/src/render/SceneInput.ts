@@ -7,7 +7,9 @@ export interface SceneInputCallbacks {
   onResize: () => void;
   onTap: (sx: number, sy: number, tile: TileCoord, entity: ClientEntity | null, tapCount: 1 | 2) => void;
   hitTestEntity: (sx: number, sy: number) => ClientEntity | null;
+  isAimingSpell?: () => boolean;
   onAimMove?: (tx: number, ty: number) => void;
+  onAimConfirm?: (sx: number, sy: number, tile: TileCoord, entity: ClientEntity | null) => void;
   onCancelAim?: () => void;
 }
 
@@ -26,6 +28,7 @@ export function bindSceneInputs(
   const activePointers = new Map<number, { x: number; y: number }>();
   let pointerDownPos: { x: number; y: number } | null = null;
   let pointerMoved = false;
+  let aimHolding = false;
   let lastPinchDist = 0;
   let lastTwoFingerX = 0;
   let lastTapAtMs = 0;
@@ -55,7 +58,14 @@ export function bindSceneInputs(
     if (activePointers.size === 1) {
       pointerDownPos = { x: sx, y: sy };
       pointerMoved = false;
+      if (callbacks.isAimingSpell?.()) {
+        aimHolding = true;
+        const tile = proj.screenToClampedTile(sx, sy);
+        vfx.setHoverTile(tile.tx, tile.ty);
+        callbacks.onAimMove?.(tile.tx, tile.ty);
+      }
     } else if (activePointers.size === 2) {
+      aimHolding = false;
       pointerMoved = true;
       const pts = Array.from(activePointers.values());
       lastPinchDist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
@@ -88,6 +98,12 @@ export function bindSceneInputs(
         lastTwoFingerX = midX;
         return;
       }
+      if (aimHolding) {
+        const tile = proj.screenToClampedTile(sx, sy);
+        vfx.setHoverTile(tile.tx, tile.ty);
+        callbacks.onAimMove?.(tile.tx, tile.ty);
+        return;
+      }
       if (pointerDownPos && Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y) > 8) {
         pointerMoved = true;
       }
@@ -111,8 +127,22 @@ export function bindSceneInputs(
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
+    const wasAimHold = aimHolding && activePointers.size === 1;
     const wasSingleTap = activePointers.size === 1 && !pointerMoved;
     activePointers.delete(ev.pointerId);
+
+    if (wasAimHold) {
+      aimHolding = false;
+      pointerDownPos = null;
+      pointerMoved = false;
+      if (ev.type === 'pointerup') {
+        const tile = proj.screenToClampedTile(sx, sy);
+        const entity = callbacks.hitTestEntity(sx, sy);
+        callbacks.onAimConfirm?.(sx, sy, tile, entity);
+      }
+      return;
+    }
+
     if (wasSingleTap) {
       const now = performance.now();
       const isDouble =
@@ -126,6 +156,7 @@ export function bindSceneInputs(
       callbacks.onTap(sx, sy, tile, entity, isDouble ? 2 : 1);
     }
     if (activePointers.size === 0) {
+      aimHolding = false;
       pointerDownPos = null;
       pointerMoved = false;
       lastPinchDist = 0;

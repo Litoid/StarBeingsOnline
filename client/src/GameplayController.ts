@@ -19,9 +19,10 @@ import {
   type SkillSlotId,
 } from '@rpg/shared';
 import type { SoundEngine } from './audio/SoundEngine.js';
-import type { WorldStateStore } from './net/WorldStateStore.js';
+import type { ClientEntity, WorldStateStore } from './net/WorldStateStore.js';
 import type { WsTransport } from './net/WsTransport.js';
 import type { AssetManifest } from './render/AssetManifest.js';
+import type { TileCoord } from './render/IsoProjection.js';
 import type { IsometricScene, SceneTapEvent } from './render/IsometricScene.js';
 import { isBlockedMapTile } from './render/TwilightMaps.js';
 import type { HudController, SparkArtProvider } from './ui/HudController.js';
@@ -181,7 +182,7 @@ export function performDirectionalAttack(
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== AIMED SPELL CASTING FLOW (ZERO AUTO-TARGET + HARD CAST LOCK) =====
+// ===== 2-TAP + HOLD-PREVIEW SPELL CASTING (ZERO AUTO-TARGET + HARD CAST LOCK) =====
 export function fireSpellAt(
   ctx: GameplayActionContext,
   hotbarSlot: number,
@@ -204,78 +205,6 @@ export function fireSpellAt(
   });
 }
 
-export function updateDragSpellAim(
-  ctx: GameplayActionContext,
-  spellId: number,
-  screenDx: number,
-  screenDy: number,
-): void {
-  const { store, scene } = ctx;
-  if (store.playerDead || spellId <= 0 || performance.now() < store.castLockUntilMs) return;
-  const spec = getSpellById(spellId);
-  if (!spec) return;
-  store.aimSpellId = spellId;
-  if (spec.shape === TELEGRAPH_SHAPE.SELF || spec.targetMode === SKILL_TARGET_MODE.SELF) {
-    store.aimTx = store.selfTx;
-    store.aimTy = store.selfTy;
-    return;
-  }
-  const w = scene.proj.screenDirToWorldDir(screenDx, screenDy);
-  if (w.wx === 0 && w.wy === 0) return;
-  store.localFacingDir8 = scene.proj.worldVecToDir8(w.wx, w.wy);
-  const dragMag = Math.min(1, Math.max(0.25, (Math.hypot(screenDx, screenDy) - 10) / 80));
-  const maxRange = spec.rangeTiles > 0 ? spec.rangeTiles : 6;
-  const dist = Math.max(2.0, dragMag * maxRange);
-  const selfEnt = store.getEntityById(store.selfId);
-  const sx = selfEnt ? selfEnt.renderX : store.selfTx;
-  const sy = selfEnt ? selfEnt.renderY : store.selfTy;
-  store.aimTx = clampTile(Math.round(sx + w.wx * dist));
-  store.aimTy = clampTile(Math.round(sy + w.wy * dist));
-}
-
-export function releaseDragSpellAim(
-  ctx: GameplayActionContext,
-  hotbarSlot: number,
-  spellId: number,
-  screenDx: number,
-  screenDy: number,
-  wasDragged: boolean,
-): void {
-  const { store } = ctx;
-  if (store.playerDead || spellId <= 0) return;
-  if (performance.now() < store.castLockUntilMs) {
-    store.aimSpellId = 0;
-    return;
-  }
-  const spec = getSpellById(spellId);
-  if (!spec) return;
-  ctx.recordActivity?.();
-
-  if (spec.shape === TELEGRAPH_SHAPE.SELF || spec.targetMode === SKILL_TARGET_MODE.SELF) {
-    store.aimSpellId = 0;
-    fireSpellAt(ctx, hotbarSlot, spellId, store.selfId, store.selfTx, store.selfTy);
-    return;
-  }
-
-  let tx = store.selfTx;
-  let ty = store.selfTy;
-  if (wasDragged) {
-    updateDragSpellAim(ctx, spellId, screenDx, screenDy);
-    tx = store.aimTx;
-    ty = store.aimTy;
-    store.aimSpellId = 0;
-  } else {
-    store.aimSpellId = 0;
-    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
-    const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-    const castDist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
-    tx = clampTile(store.selfTx + dx * castDist);
-    ty = clampTile(store.selfTy + dy * castDist);
-  }
-  // Zero auto-targeting: always cast at the aimed ground tile
-  fireSpellAt(ctx, hotbarSlot, spellId, 0, tx, ty);
-}
-
 export function triggerSpellSlot(
   ctx: GameplayActionContext,
   hotbarSlot: number,
@@ -287,22 +216,91 @@ export function triggerSpellSlot(
   const spec = getSpellById(spellId);
   if (!spec) return;
 
+  // Self-cast spells (e.g. Heal) cast immediately
   if (spec.shape === TELEGRAPH_SHAPE.SELF || spec.targetMode === SKILL_TARGET_MODE.SELF) {
     store.aimSpellId = 0;
     fireSpellAt(ctx, hotbarSlot, spellId, store.selfId, store.selfTx, store.selfTy);
     return;
   }
+  // Tap same armed skill again -> cancel aim
   if (store.aimSpellId === spellId) {
     store.aimSpellId = 0;
     return;
   }
 
+  // Tap 1: Arm spell & place preview marker forward so player sees it's ready
   store.aimSpellId = spellId;
   const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
   const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
   const castDist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
   store.aimTx = clampTile(store.selfTx + dx * castDist);
   store.aimTy = clampTile(store.selfTy + dy * castDist);
+}
+
+// Tap 2 (quick tap OR hold-drag-release on canvas) casts armed spell in that exact direction/spot
+export function confirmAimedSpell(
+  ctx: GameplayActionContext,
+  tile: TileCoord,
+  _entity: ClientEntity | null,
+): void {
+  const { store, scene } = ctx;
+  if (store.playerDead || store.aimSpellId <= 0) return;
+  const spellId = store.aimSpellId;
+  store.aimSpellId = 0;
+  if (performance.now() < store.castLockUntilMs) return;
+
+  const spec = getSpellById(spellId);
+  const selfEnt = store.getEntityById(store.selfId);
+  const sx = selfEnt ? selfEnt.renderX : store.selfTx;
+  const sy = selfEnt ? selfEnt.renderY : store.selfTy;
+
+  let tx = tile.tx;
+  let ty = tile.ty;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.05) {
+    store.localFacingDir8 = scene.proj.worldVecToDir8(dx / dist, dy / dist);
+    const maxRange = spec && spec.rangeTiles > 0 ? spec.rangeTiles : 7;
+    if (dist > maxRange) {
+      tx = clampTile(Math.round(sx + (dx / dist) * maxRange));
+      ty = clampTile(Math.round(sy + (dy / dist) * maxRange));
+    } else if (dist < 1.5 && (!spec || spec.shape !== TELEGRAPH_SHAPE.SELF)) {
+      tx = clampTile(Math.round(sx + (dx / dist) * 2.0));
+      ty = clampTile(Math.round(sy + (dy / dist) * 2.0));
+    }
+  } else {
+    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+    const [ox, oy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+    tx = clampTile(store.selfTx + ox * 3);
+    ty = clampTile(store.selfTy + oy * 3);
+  }
+
+  let slotIdx = 0;
+  for (let i = 0; i < store.hotbarSpells.length; i++) {
+    if (store.hotbarSpells[i] === spellId) { slotIdx = i; break; }
+  }
+  ctx.recordActivity?.();
+  fireSpellAt(ctx, slotIdx, spellId, 0, tx, ty);
+}
+
+// Legacy exports kept no-op safe for any callers
+export function updateDragSpellAim(
+  _ctx: GameplayActionContext,
+  _spellId: number,
+  _screenDx: number,
+  _screenDy: number,
+): void { /* 2-tap + canvas hold-preview replaces edge drag */ }
+
+export function releaseDragSpellAim(
+  ctx: GameplayActionContext,
+  hotbarSlot: number,
+  spellId: number,
+  _screenDx: number,
+  _screenDy: number,
+  _wasDragged: boolean,
+): void {
+  triggerSpellSlot(ctx, hotbarSlot, spellId, true);
 }
 
 // ===== CONTINUOUS AUTO-ATTACK TICK =====
@@ -352,23 +350,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
   ctx.recordActivity?.();
 
   if (store.aimSpellId > 0) {
-    const spellId = store.aimSpellId;
-    const spec = getSpellById(spellId);
-    const tx = ev.entity ? ev.entity.tx : ev.tile.tx;
-    const ty = ev.entity ? ev.entity.ty : ev.tile.ty;
-    const dist = chebyshevDistance(store.selfTx, store.selfTy, tx, ty);
-    if (spec && spec.rangeTiles > 0 && dist > spec.rangeTiles + 0.5) {
-      store.aimTx = tx;
-      store.aimTy = ty;
-      sound.playBlocked();
-      return;
-    }
-    store.aimSpellId = 0;
-    let slotIdx = 0;
-    for (let i = 0; i < store.hotbarSpells.length; i++) {
-      if (store.hotbarSpells[i] === spellId) { slotIdx = i; break; }
-    }
-    fireSpellAt(ctx, slotIdx, spellId, 0, tx, ty);
+    confirmAimedSpell(ctx, ev.tile, ev.entity);
     return;
   }
 
