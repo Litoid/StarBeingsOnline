@@ -90,6 +90,7 @@ export class WorldStateStore {
   lastLevelUpAtMs = 0;
   lastAttackAtMs = 0;
   lastCastAtMs = 0;
+  castLockUntilMs = 0;
   lastDashAtMs = 0;
   aimTx = -1;
   aimTy = -1;
@@ -235,6 +236,7 @@ export class WorldStateStore {
     this.selectedTx = -1;
     this.selectedTy = -1;
     this.autoAttackTargetId = 0;
+    this.castLockUntilMs = 0;
     this.clearEntities();
   }
 

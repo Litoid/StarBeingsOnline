@@ -5,8 +5,10 @@ import {
   ITEM_CATALOG,
   NPC_KIND,
   QUEUED_ACTION_KIND,
+  SKILL_CAST_TICKS,
   SKILL_TARGET_MODE,
   TELEGRAPH_SHAPE,
+  TICK_MS,
   chebyshevDistance,
   clampTile,
   getSpellById,
@@ -26,6 +28,7 @@ import type { HudController, SparkArtProvider } from './ui/HudController.js';
 
 export const KAFRA_FALLBACK_ENTITY_ID = 2002;
 const AUTO_ATTACK_CD_MS = 520;
+const CAST_LOCK_MS = SKILL_CAST_TICKS * TICK_MS;
 
 export const DIR8_OFFSETS: readonly (readonly [number, number])[] = [
   [0, 1],
@@ -118,7 +121,7 @@ export function computeWasdTargetTile(
   return { tx, ty };
 }
 
-// ===== DIRECTIONAL BASIC ATTACK (TWIN-STICK RANGED & MELEE) =====
+// ===== DIRECTIONAL BASIC ATTACK (TWIN-STICK RANGED & MELEE, NO AUTO-SELECT) =====
 export function performDirectionalAttack(
   ctx: GameplayActionContext,
   worldDirX: number,
@@ -162,7 +165,6 @@ export function performDirectionalAttack(
   }
 
   if (bestId > 0) {
-    store.selectedTargetId = bestId;
     ctx.transport()?.sendBasicAttack(bestId);
     if (ctx.qaMode) {
       scene.vfx.spawnDamagePop(bestX, bestY, -28, nowMs, false);
@@ -179,7 +181,7 @@ export function performDirectionalAttack(
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== AIMED SPELL CASTING FLOW (HOLD-AND-DRAG + QUICK TAP) =====
+// ===== AIMED SPELL CASTING FLOW (ZERO AUTO-TARGET + HARD CAST LOCK) =====
 export function fireSpellAt(
   ctx: GameplayActionContext,
   hotbarSlot: number,
@@ -188,6 +190,9 @@ export function fireSpellAt(
   tx: number,
   ty: number,
 ): void {
+  const nowMs = performance.now();
+  if (nowMs < ctx.store.castLockUntilMs) return;
+  ctx.store.castLockUntilMs = nowMs + CAST_LOCK_MS;
   const clampedSlot = Math.max(0, Math.min(3, hotbarSlot)) as SkillSlotId;
   ctx.submitPlayerAction({
     kind: QUEUED_ACTION_KIND.SKILL,
@@ -206,7 +211,7 @@ export function updateDragSpellAim(
   screenDy: number,
 ): void {
   const { store, scene } = ctx;
-  if (store.playerDead || spellId <= 0) return;
+  if (store.playerDead || spellId <= 0 || performance.now() < store.castLockUntilMs) return;
   const spec = getSpellById(spellId);
   if (!spec) return;
   store.aimSpellId = spellId;
@@ -218,9 +223,9 @@ export function updateDragSpellAim(
   const w = scene.proj.screenDirToWorldDir(screenDx, screenDy);
   if (w.wx === 0 && w.wy === 0) return;
   store.localFacingDir8 = scene.proj.worldVecToDir8(w.wx, w.wy);
-  const dragMag = Math.min(1, Math.max(0.18, (Math.hypot(screenDx, screenDy) - 10) / 80));
+  const dragMag = Math.min(1, Math.max(0.25, (Math.hypot(screenDx, screenDy) - 10) / 80));
   const maxRange = spec.rangeTiles > 0 ? spec.rangeTiles : 6;
-  const dist = Math.max(1.2, dragMag * maxRange);
+  const dist = Math.max(2.0, dragMag * maxRange);
   const selfEnt = store.getEntityById(store.selfId);
   const sx = selfEnt ? selfEnt.renderX : store.selfTx;
   const sy = selfEnt ? selfEnt.renderY : store.selfTy;
@@ -238,6 +243,10 @@ export function releaseDragSpellAim(
 ): void {
   const { store } = ctx;
   if (store.playerDead || spellId <= 0) return;
+  if (performance.now() < store.castLockUntilMs) {
+    store.aimSpellId = 0;
+    return;
+  }
   const spec = getSpellById(spellId);
   if (!spec) return;
   ctx.recordActivity?.();
@@ -250,33 +259,21 @@ export function releaseDragSpellAim(
 
   let tx = store.selfTx;
   let ty = store.selfTy;
-  let targetId = 0;
-
   if (wasDragged) {
     updateDragSpellAim(ctx, spellId, screenDx, screenDy);
     tx = store.aimTx;
     ty = store.aimTy;
     store.aimSpellId = 0;
-    for (let i = 0; i < store.entities.length; i++) {
-      const ent = store.entities[i];
-      if (!ent || !ent.active || ent.kind !== ENTITY_KIND.MONSTER || ent.hpOrQty <= 0) continue;
-      if (Math.hypot(ent.renderX - tx, ent.renderY - ty) <= 1.6) { targetId = ent.entityId; break; }
-    }
   } else {
     store.aimSpellId = 0;
-    const sel = store.selectedTargetId > 0 ? store.getEntityById(store.selectedTargetId) : undefined;
-    if (sel && sel.active && sel.kind === ENTITY_KIND.MONSTER && sel.hpOrQty > 0) {
-      tx = sel.tx;
-      ty = sel.ty;
-      targetId = sel.entityId;
-    } else {
-      const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
-      const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-      tx = clampTile(store.selfTx + dx * 3);
-      ty = clampTile(store.selfTy + dy * 3);
-    }
+    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+    const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+    const castDist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
+    tx = clampTile(store.selfTx + dx * castDist);
+    ty = clampTile(store.selfTy + dy * castDist);
   }
-  fireSpellAt(ctx, hotbarSlot, spellId, targetId, tx, ty);
+  // Zero auto-targeting: always cast at the aimed ground tile
+  fireSpellAt(ctx, hotbarSlot, spellId, 0, tx, ty);
 }
 
 export function triggerSpellSlot(
@@ -286,7 +283,7 @@ export function triggerSpellSlot(
   _fromDirectTap: boolean,
 ): void {
   const { store } = ctx;
-  if (store.playerDead || spellId <= 0) return;
+  if (store.playerDead || spellId <= 0 || performance.now() < store.castLockUntilMs) return;
   const spec = getSpellById(spellId);
   if (!spec) return;
 
@@ -301,16 +298,11 @@ export function triggerSpellSlot(
   }
 
   store.aimSpellId = spellId;
-  const sel = store.selectedTargetId > 0 ? store.getEntityById(store.selectedTargetId) : undefined;
-  if (sel && sel.active && sel.kind === ENTITY_KIND.MONSTER && sel.hpOrQty > 0) {
-    store.aimTx = sel.tx;
-    store.aimTy = sel.ty;
-  } else {
-    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
-    const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-    store.aimTx = clampTile(store.selfTx + dx * 3);
-    store.aimTy = clampTile(store.selfTy + dy * 3);
-  }
+  const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 0;
+  const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+  const castDist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
+  store.aimTx = clampTile(store.selfTx + dx * castDist);
+  store.aimTy = clampTile(store.selfTy + dy * castDist);
 }
 
 // ===== CONTINUOUS AUTO-ATTACK TICK =====
@@ -376,8 +368,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
     for (let i = 0; i < store.hotbarSpells.length; i++) {
       if (store.hotbarSpells[i] === spellId) { slotIdx = i; break; }
     }
-    const targetId = ev.entity && ev.entity.kind === ENTITY_KIND.MONSTER ? ev.entity.entityId : 0;
-    fireSpellAt(ctx, slotIdx, spellId, targetId, tx, ty);
+    fireSpellAt(ctx, slotIdx, spellId, 0, tx, ty);
     return;
   }
 

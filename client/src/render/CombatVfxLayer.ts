@@ -81,11 +81,6 @@ export class CombatVfxLayer {
   hoverTx = -1;
   hoverTy = -1;
 
-  private attackAimActive = false;
-  private attackAimWx = 0;
-  private attackAimWy = 0;
-  private attackAimRanged = true;
-
   private readonly pops: DamagePop[] = [];
   private readonly banners: CastBanner[] = [];
   private readonly effects: SkillEffect[] = [];
@@ -123,11 +118,9 @@ export class CombatVfxLayer {
     this.hoverTy = ty;
   }
 
-  setAttackAim(active: boolean, wx: number, wy: number, isRanged: boolean): void {
-    this.attackAimActive = active;
-    this.attackAimWx = wx;
-    this.attackAimWy = wy;
-    this.attackAimRanged = isRanged;
+  // Intentionally no ground cone/ray on right-thumb basic attack stick
+  setAttackAim(_active: boolean, _wx: number, _wy: number, _isRanged: boolean): void {
+    // no-op
   }
 
   spawnMoveRipple(tx: number, ty: number, nowMs: number): void {
@@ -354,32 +347,6 @@ export class CombatVfxLayer {
           drawTelegraphShape(ctx, tg.shape, tg.color, sp.x, sp.y, dp.x, dp.y, Math.max(18, tg.radius * scale), progress, nowMs);
         }
       }
-    }
-    // Right Attack Joystick live directional aim indicator (ranged ray or melee cleave cone)
-    if (store && this.attackAimActive && !store.playerDead) {
-      const selfPos = getSelfWorldPos(store);
-      const dist = this.attackAimRanged ? 6.5 : 2.4;
-      const sp = proj.worldToScreen(selfPos.x, selfPos.y, 0, this.pt);
-      const dp = proj.worldToScreen(selfPos.x + this.attackAimWx * dist, selfPos.y + this.attackAimWy * dist, 0, this.pt2);
-      ctx.save();
-      if (this.attackAimRanged) {
-        ctx.strokeStyle = 'rgba(110, 245, 255, 0.72)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath(); ctx.moveTo(sp.x, sp.y); ctx.lineTo(dp.x, dp.y); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(110, 245, 255, 0.85)';
-        ctx.beginPath(); ctx.arc(dp.x, dp.y, 4.5, 0, Math.PI * 2); ctx.fill();
-      } else {
-        const ang = Math.atan2(dp.y - sp.y, dp.x - sp.x);
-        const len = Math.max(scale * 1.4, Math.hypot(dp.x - sp.x, dp.y - sp.y));
-        ctx.fillStyle = 'rgba(255, 118, 96, 0.22)';
-        ctx.strokeStyle = 'rgba(255, 138, 112, 0.85)';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(sp.x, sp.y); ctx.arc(sp.x, sp.y, len, ang - 0.55, ang + 0.55); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-      }
-      ctx.restore();
     }
     if (store && store.aimSpellId && store.aimSpellId > 0) {
       const spDef = getSpellById(store.aimSpellId);

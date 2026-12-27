@@ -9,6 +9,7 @@ import {
   ITEM_RARITY,
   MAP_ID,
   MONSTER_ARCHETYPE,
+  SKILL_CAST_TICKS,
   SKILL_RESULT_STATUS,
   SKILL_TARGET_MODE,
   TELEGRAPH_COLOR,
@@ -88,6 +89,7 @@ export class CombatSystem {
   private readonly players: PlayerPool;
   private readonly monsters: MonsterPool;
   private readonly drops: DropPool;
+  private readonly castLockUntilTick: Uint32Array;
   private dropRng: number;
   private critRng: number;
 
@@ -95,6 +97,7 @@ export class CombatSystem {
     this.players = players;
     this.monsters = monsters;
     this.drops = drops;
+    this.castLockUntilTick = new Uint32Array(Math.max(256, players.tx.length));
     this.dropRng = 0x243f6a88;
     this.critRng = 0x9e3779b9;
   }
@@ -166,6 +169,12 @@ export class CombatSystem {
 
     if ((this.players.dead[casterSlot] ?? 0) === 1 || spec === undefined) {
       return { status: SKILL_RESULT_STATUS.INVALID_TARGET, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: 0 };
+    }
+
+    // Hard global cast-time lock: prevents spamming overlapping spells mid-cast
+    const castLockAt = this.castLockUntilTick[casterSlot] ?? 0;
+    if (!isSkillReady(currentTick, castLockAt)) {
+      return { status: SKILL_RESULT_STATUS.COOLDOWN, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: castLockAt };
     }
 
     const readyAt = this.players.getSkillReadyTick(casterSlot, slotId % 3);
@@ -269,8 +278,10 @@ export class CombatSystem {
     const mapId = this.players.prog.mapId[casterSlot] ?? MAP_ID.NEBULA_OUTPOST;
     const curSp = this.players.sp[casterSlot] ?? 0;
     this.players.sp[casterSlot] = curSp - spec.spCost;
+    this.castLockUntilTick[casterSlot] = nextReadyTick(currentTick, SKILL_CAST_TICKS);
     this.players.setSkillReadyTick(casterSlot, slotId % 3, check.readyAtTick);
-    this.players.animState[casterSlot] = ENTITY_ANIM_STATE.ATTACK;
+    this.players.animState[casterSlot] = ENTITY_ANIM_STATE.CAST;
+    this.players.animUntilTick[casterSlot] = (currentTick + SKILL_CAST_TICKS) >>> 0;
     this.players.dirtyMask[casterSlot] = 1;
     cb.markPlayerDirty(casterSlot);
 
