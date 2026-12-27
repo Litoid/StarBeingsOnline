@@ -28,6 +28,8 @@ export const ENTITY_FLAG_BITS = {
   SAFE_ZONE: 0x08,
   WAKE_GRACE: 0x10,
   LOOT_LOCKED_SELF: 0x20,
+  SPRINTING: 0x40,
+  DEFENDING: 0x80,
 } as const;
 
 // ===== MONSTER ARCHETYPES =====

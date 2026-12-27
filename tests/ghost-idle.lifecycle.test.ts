@@ -258,7 +258,12 @@ describe('Ghost-Idle Lifecycle, Authority & Channel Cap Checks', () => {
     combat.executeSkill(slot, 0, 1, monsterId, 91, 90, 203, cb);
     const second = results.at(-1)!;
     assert.equal(second.status, SKILL_RESULT_STATUS.COOLDOWN);
-    assert.equal(second.readyAtTick, 215);
+    assert.equal(second.readyAtTick, 205);
+
+    combat.executeSkill(slot, 0, 1, monsterId, 91, 90, 206, cb);
+    const third = results.at(-1)!;
+    assert.equal(third.status, SKILL_RESULT_STATUS.COOLDOWN);
+    assert.equal(third.readyAtTick, 215);
   });
 
   it('3.2.4 enforces 200/200 channel cap while allowing existing slot #17 renewal with rotated nonce', () => {

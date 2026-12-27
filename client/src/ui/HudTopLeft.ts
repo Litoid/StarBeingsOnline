@@ -234,12 +234,12 @@ export class HudTopLeft {
     const toggles = document.createElement('div');
     toggles.className = 'spark-toggle-row';
     toggles.append(
-      this.makeToggleBtn('btn-toggle-inv', 'Bag (I)', 'spark-btn-bag', createBagIcon(15), this.actions.onToggleBag),
-      this.makeToggleBtn('btn-toggle-stats', 'Stats (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
-      this.makeToggleBtn('btn-toggle-spells', 'Spellbook (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
-      this.makeToggleBtn('btn-toggle-emote', 'Emotes (Enter)', 'spark-btn-emote', createEmoteIcon(15), this.actions.onToggleEmotes),
-      this.makeToggleBtn('btn-toggle-quests', 'Quests (Q)', 'spark-btn-quests', createQuestIcon(15), this.actions.onToggleQuests),
-      this.makeToggleBtn('btn-toggle-settings', 'Settings (Esc)', 'spark-btn-settings', createSettingsIcon(15), this.actions.onToggleSettings),
+      this.makeToggleBtn('btn-toggle-inv', 'Bag (B)', 'spark-btn-bag', createBagIcon(15), this.actions.onToggleBag),
+      this.makeToggleBtn('btn-toggle-stats', 'Character (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
+      this.makeToggleBtn('btn-toggle-spells', 'Skills (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
+      this.makeToggleBtn('btn-toggle-emote', 'Emotes (L)', 'spark-btn-emote', createEmoteIcon(15), this.actions.onToggleEmotes),
+      this.makeToggleBtn('btn-toggle-quests', 'Quests (T)', 'spark-btn-quests', createQuestIcon(15), this.actions.onToggleQuests),
+      this.makeToggleBtn('btn-toggle-settings', 'Menu (Esc)', 'spark-btn-settings', createSettingsIcon(15), this.actions.onToggleSettings),
     );
 
     const buffRow = document.createElement('div');
@@ -261,7 +261,7 @@ export class HudTopLeft {
     this.questMiniEl.id = 'btn-quest-reminder';
     this.questMiniEl.type = 'button';
     this.questMiniEl.className = 'spark-quest-mini';
-    this.questMiniEl.title = 'Open Quests';
+    this.questMiniEl.title = 'Open Quests (T)';
     this.questMiniEl.textContent = '✦ 0/15 Purge the Outpost';
     this.questMiniEl.addEventListener('click', () => this.actions.onToggleQuests());
 
@@ -288,7 +288,10 @@ export class HudTopLeft {
     btn.title = title;
     btn.setAttribute('aria-label', title);
     btn.appendChild(icon);
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('click', () => {
+      btn.blur();
+      onClick();
+    });
     return btn;
   }
 }

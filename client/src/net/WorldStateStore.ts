@@ -1,48 +1,23 @@
 // made by alienGraphs | client/src/net/WorldStateStore.ts
 import {
   BASE_PLAYER_MAX_HP, BASE_PLAYER_MAX_SP, COMBAT_EVENT_FLAG_BITS, DEFAULT_HOTBAR_SPELLS,
-  ENTITY_FLAG_BITS, ENTITY_KIND, EQUIP_SLOT_COUNT, HOTBAR_SLOT_COUNT, MAP_SIZE, MAX_INVENTORY_SLOTS,
-  TICK_MS, TOWN_SPAWN_TX, TOWN_SPAWN_TY, expForNextLevel, unpackBagItemRarity,
-  unpackInventoryItemId, unpackInventoryQty, type EntityRecord, type InventoryEntry,
-  type PlayerBaseStats, type S2CChatEmotePacket, type S2CMapChangePacket,
-  type S2CProgressionSyncPacket, type S2CTelegraphPacket, type S2CVitalsSyncPacket,
+  ENTITY_FLAG_BITS, ENTITY_KIND, EQUIP_SLOT_COUNT, HOTBAR_SLOT_COUNT, MAX_INVENTORY_SLOTS,
+  TICK_MS, TOWN_SPAWN_TX, TOWN_SPAWN_TY, computeFacingDirection, expForNextLevel,
+  type EntityRecord, type InventoryEntry, type PlayerBaseStats, type S2CChatEmotePacket,
+  type S2CMapChangePacket, type S2CProgressionSyncPacket, type S2CTelegraphPacket,
+  type S2CVitalsSyncPacket,
 } from '@rpg/shared';
-import { isBlockedMapTile } from '../render/TwilightMaps.js';
+import { stepEntitiesInterpolation } from './EntityInterpolator.js';
+import {
+  MAX_CLIENT_ENTITIES,
+  syncBagInventoryArrays,
+  type ActiveTelegraph,
+  type BagSlotView,
+  type ClientEntity,
+  type SocialBubbleState,
+} from './WorldStoreTypes.js';
 
-export const MAX_CLIENT_ENTITIES = 600;
-const FREE_WALK_TILES_PER_SEC = 5.0;
-const ENTITY_GLIDE_TILES_PER_SEC = 5.2;
-const DASH_GLIDE_TILES_PER_SEC = 18.0;
-
-function deltaToDir8(dx: number, dy: number): number {
-  const sx = Math.sign(dx);
-  const sy = Math.sign(dy);
-  if (sx === 0 && sy > 0) return 0;
-  if (sx > 0 && sy > 0) return 1;
-  if (sx > 0 && sy === 0) return 2;
-  if (sx > 0 && sy < 0) return 3;
-  if (sx === 0 && sy < 0) return 4;
-  if (sx < 0 && sy < 0) return 5;
-  if (sx < 0 && sy === 0) return 6;
-  return 7;
-}
-
-export interface ClientEntity {
-  active: boolean; entityId: number; kind: number; archetypeOrItemId: number;
-  tx: number; ty: number; renderX: number; renderY: number; facingAndFlags: number;
-  animState: number; hpOrQty: number; maxHpOrLockTicks: number; hitFlashUntilMs: number;
-}
-
-export interface ActiveTelegraph {
-  shape: number; color: number; srcTx: number; srcTy: number; dstTx: number; dstTy: number;
-  radius: number; startMs: number; endMs: number; durationMs: number; casterId: number;
-}
-
-export interface SocialBubbleState {
-  name: string; text: string; textUntilMs: number; emoteId: number; emoteUntilMs: number;
-}
-
-export interface BagSlotView { itemId: number; qty: number; rarity: number; }
+export { MAX_CLIENT_ENTITIES, type ActiveTelegraph, type BagSlotView, type ClientEntity, type SocialBubbleState };
 
 // ===== WORLD STATE STORE =====
 export class WorldStateStore {
@@ -101,6 +76,7 @@ export class WorldStateStore {
   jumpStartAtMs = 0;
   jumpDurationMs = 460;
   defendActive = false;
+  localSprinting = false;
   aimTx = -1;
   aimTy = -1;
   aimSpellId = 0;
@@ -109,7 +85,7 @@ export class WorldStateStore {
   selfTy = TOWN_SPAWN_TY;
   localMoveWx = 0;
   localMoveWy = 0;
-  localFacingDir8 = -1;
+  localFacingDir8 = 3;
   playerDead = false;
   deathAtMs = 0;
   lastServerTick = 0;
@@ -136,12 +112,13 @@ export class WorldStateStore {
     if (this.jumpStartAtMs <= 0) return 0;
     const t = (nowMs - this.jumpStartAtMs) / this.jumpDurationMs;
     if (t < 0 || t >= 1) return 0;
-    return Math.sin(t * Math.PI) * 1.25;
+    return Math.sin(t * Math.PI) * 1.35;
   }
 
-  setLocalMoveInput(wx: number, wy: number, dir8: number): void {
+  setLocalMoveInput(wx: number, wy: number, dir8: number, sprinting = false): void {
     this.localMoveWx = wx;
     this.localMoveWy = wy;
+    this.localSprinting = sprinting && (wx !== 0 || wy !== 0);
     if (wx !== 0 || wy !== 0) {
       this.localFacingDir8 = dir8 & ENTITY_FLAG_BITS.DIR_MASK;
       const selfEnt = this.getEntityById(this.selfId);
@@ -170,20 +147,13 @@ export class WorldStateStore {
   ): void {
     this.selfId = selfId;
     this.lastServerTick = tick >>> 0;
-    this.selfTx = tx;
-    this.selfTy = ty;
-    this.selfHp = hp;
-    this.selfMaxHp = maxHp;
-    this.selfSp = sp;
-    this.selfMaxSp = maxSp;
+    this.selfTx = tx; this.selfTy = ty;
+    this.localFacingDir8 = 3;
+    this.selfHp = hp; this.selfMaxHp = maxHp;
+    this.selfSp = sp; this.selfMaxSp = maxSp;
     this.graceUntilTick = (tick + graceTicks) >>> 0;
-    if (hp > 0) {
-      this.playerDead = false;
-      this.deathAtMs = 0;
-    } else if (!this.playerDead) {
-      this.playerDead = true;
-      this.deathAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    }
+    if (hp > 0) { this.playerDead = false; this.deathAtMs = 0; }
+    else if (!this.playerDead) { this.playerDead = true; this.deathAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now(); }
   }
 
   applyVitalsSync(pkt: S2CVitalsSyncPacket): void {
@@ -192,17 +162,12 @@ export class WorldStateStore {
     this.selfSp = pkt.sp;
     this.selfMaxSp = pkt.maxSp > 0 ? pkt.maxSp : this.selfMaxSp;
     if (pkt.level > 0) {
-      if (pkt.level > this.selfLevel) {
-        this.lastLevelUpAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      }
+      if (pkt.level > this.selfLevel) this.lastLevelUpAtMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       this.selfLevel = pkt.level;
     }
     this.selfExp = pkt.exp >>> 0;
     if (this.selfNextExp <= 0) this.selfNextExp = expForNextLevel(this.selfLevel);
-    if (pkt.hp > 0 && this.playerDead) {
-      this.playerDead = false;
-      this.deathAtMs = 0;
-    }
+    if (pkt.hp > 0 && this.playerDead) { this.playerDead = false; this.deathAtMs = 0; }
   }
 
   applyProgressionSync(pkt: S2CProgressionSyncPacket): void {
@@ -239,23 +204,13 @@ export class WorldStateStore {
 
   applyMapChange(pkt: S2CMapChangePacket): void {
     this.currentMapId = pkt.mapId & 0xff;
-    this.selfTx = pkt.tx;
-    this.selfTy = pkt.ty;
-    this.localMoveWx = 0;
-    this.localMoveWy = 0;
-    this.telegraphs.length = 0;
-    this.openedChests.clear();
-    this.aimTx = -1;
-    this.aimTy = -1;
-    this.aimSpellId = 0;
-    this.selectedTargetId = 0;
-    this.selectedTx = -1;
-    this.selectedTy = -1;
-    this.autoAttackTargetId = 0;
-    this.castLockUntilMs = 0;
-    this.dashStartAtMs = 0;
-    this.jumpStartAtMs = 0;
-    this.defendActive = false;
+    this.selfTx = pkt.tx; this.selfTy = pkt.ty;
+    this.localMoveWx = 0; this.localMoveWy = 0; this.localSprinting = false; this.localFacingDir8 = 3;
+    this.telegraphs.length = 0; this.openedChests.clear();
+    this.aimTx = -1; this.aimTy = -1; this.aimSpellId = 0;
+    this.selectedTargetId = 0; this.selectedTx = -1; this.selectedTy = -1;
+    this.autoAttackTargetId = 0; this.castLockUntilMs = 0;
+    this.dashStartAtMs = 0; this.jumpStartAtMs = 0; this.defendActive = false;
     this.clearEntities();
   }
 
@@ -301,19 +256,15 @@ export class WorldStateStore {
     const prevTx = ent.tx;
     const prevTy = ent.ty;
     const prevFacing = ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK;
-    ent.active = true;
-    ent.entityId = id;
-    ent.kind = rec.kind;
-    ent.archetypeOrItemId = rec.archetypeOrItemId;
-    ent.tx = rec.tx;
-    ent.ty = rec.ty;
+    ent.active = true; ent.entityId = id; ent.kind = rec.kind;
+    ent.archetypeOrItemId = rec.archetypeOrItemId; ent.tx = rec.tx; ent.ty = rec.ty;
     if (snapImmediate) { ent.renderX = rec.tx; ent.renderY = rec.ty; }
 
     const isMovingLocally = id === this.selfId && (this.localMoveWx !== 0 || this.localMoveWy !== 0) && this.localFacingDir8 >= 0;
     if (isMovingLocally) {
       ent.facingAndFlags = (rec.facingAndFlags & ~ENTITY_FLAG_BITS.DIR_MASK) | this.localFacingDir8;
     } else if (!isNew && rec.kind === ENTITY_KIND.MONSTER && (rec.tx !== prevTx || rec.ty !== prevTy)) {
-      const moveDir = deltaToDir8(rec.tx - prevTx, rec.ty - prevTy);
+      const moveDir = computeFacingDirection(prevTx, prevTy, rec.tx, rec.ty);
       ent.facingAndFlags = (rec.facingAndFlags & ~ENTITY_FLAG_BITS.DIR_MASK) | moveDir;
     } else if (!isNew && rec.kind === ENTITY_KIND.MONSTER && (rec.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK) === 0 && prevFacing !== 0) {
       ent.facingAndFlags = (rec.facingAndFlags & ~ENTITY_FLAG_BITS.DIR_MASK) | prevFacing;
@@ -325,9 +276,7 @@ export class WorldStateStore {
     ent.hpOrQty = rec.hpOrQty;
     ent.maxHpOrLockTicks = rec.maxHpOrLockTicks;
     if (id === this.selfId) {
-      this.selfTx = rec.tx;
-      this.selfTy = rec.ty;
-      this.selfHp = rec.hpOrQty;
+      this.selfTx = rec.tx; this.selfTy = rec.ty; this.selfHp = rec.hpOrQty;
       if (rec.maxHpOrLockTicks > 0) this.selfMaxHp = rec.maxHpOrLockTicks;
     }
   }
@@ -352,35 +301,22 @@ export class WorldStateStore {
   hasEntity(entityId: number): boolean { return this.getEntityById(entityId) !== undefined; }
 
   setSkillReadyAt(slotId: number, readyAtTick: number): void {
-    if (slotId >= 0 && slotId < this.skillReadyAtTicks.length) {
-      this.skillReadyAtTicks[slotId] = readyAtTick >>> 0;
-    }
+    if (slotId >= 0 && slotId < this.skillReadyAtTicks.length) this.skillReadyAtTicks[slotId] = readyAtTick >>> 0;
   }
 
   applyCombatEvent(dstId: number, hpDelta: number, newHp: number, nowMs: number, flags = 0): void {
     const ent = this.getEntityById(dstId);
-    if (ent) {
-      ent.hpOrQty = newHp;
-      if (hpDelta < 0) ent.hitFlashUntilMs = nowMs + 160;
-    }
-    if (dstId === this.autoAttackTargetId && newHp <= 0) {
-      this.autoAttackTargetId = 0;
-    }
+    if (ent) { ent.hpOrQty = newHp; if (hpDelta < 0) ent.hitFlashUntilMs = nowMs + 160; }
+    if (dstId === this.autoAttackTargetId && newHp <= 0) this.autoAttackTargetId = 0;
     if (dstId === this.selfId) {
       this.selfHp = newHp;
       if (hpDelta < 0) this.lastHitAtMs = nowMs;
       if ((flags & COMBAT_EVENT_FLAG_BITS.LEVEL_UP) !== 0) this.lastLevelUpAtMs = nowMs;
       if ((flags & COMBAT_EVENT_FLAG_BITS.PLAYER_DIED) !== 0) {
-        this.playerDead = true;
-        this.selfHp = 0;
-        this.deathAtMs = nowMs;
-        this.autoAttackTargetId = 0;
-        this.defendActive = false;
+        this.playerDead = true; this.selfHp = 0; this.deathAtMs = nowMs;
+        this.autoAttackTargetId = 0; this.defendActive = false; this.localSprinting = false;
       }
-      if ((flags & COMBAT_EVENT_FLAG_BITS.RESPAWNED_TOWN) !== 0) {
-        this.playerDead = false;
-        this.deathAtMs = 0;
-      }
+      if ((flags & COMBAT_EVENT_FLAG_BITS.RESPAWNED_TOWN) !== 0) { this.playerDead = false; this.deathAtMs = 0; }
     }
   }
 
@@ -405,51 +341,24 @@ export class WorldStateStore {
 
   applyChatEmote(pkt: S2CChatEmotePacket, nowMs: number): void {
     const next = this.socialBubbles.get(pkt.entityId) ?? {
-      name: '', text: '', textUntilMs: 0, emoteId: 0, emoteUntilMs: 0,
+      name: '', text: '', textUntilMs: 0, emoteId: 0, emoteUntilMs: 0, emoteStartedAtMs: 0,
     };
     if (pkt.text && pkt.text.length > 0) { next.text = pkt.text; next.textUntilMs = nowMs + 4200; }
-    if (pkt.emoteId > 0) { next.emoteId = pkt.emoteId; next.emoteUntilMs = nowMs + 2800; }
+    if (pkt.emoteId > 0) { next.emoteId = pkt.emoteId; next.emoteStartedAtMs = nowMs; next.emoteUntilMs = nowMs + 2800; }
     this.socialBubbles.set(pkt.entityId, next);
   }
 
   markChestOpened(chestEntityId: number): void { this.openedChests.add(chestEntityId); }
 
   applyInventorySync(entries: readonly InventoryEntry[]): void {
-    this.inventoryQtys.fill(0);
-    this.inventoryIds.fill(0);
-    this.inventorySlotQtys.fill(0);
-    this.inventoryRarities.fill(0);
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (!entry) continue;
-      const packed = entry.itemId > 0xffff;
-      const itemId = packed ? unpackInventoryItemId(entry.itemId) : entry.itemId;
-      const qty = packed && entry.qty === 0 ? unpackInventoryQty(entry.itemId) : entry.qty;
-      const rarity = packed ? unpackBagItemRarity(entry.itemId) : 0;
-      if (entry.invSlot >= 0 && entry.invSlot < MAX_INVENTORY_SLOTS) {
-        this.inventoryIds[entry.invSlot] = itemId;
-        this.inventorySlotQtys[entry.invSlot] = qty;
-        this.inventoryRarities[entry.invSlot] = rarity;
-      }
-      if (itemId >= 0 && itemId < this.inventoryQtys.length) {
-        this.inventoryQtys[itemId] = (this.inventoryQtys[itemId] ?? 0) + qty;
-      }
-    }
+    syncBagInventoryArrays(entries, this.inventoryQtys, this.inventoryIds, this.inventorySlotQtys, this.inventoryRarities);
   }
 
-  getItemQty(itemId: number): number {
-    return itemId < 0 || itemId >= this.inventoryQtys.length ? 0 : (this.inventoryQtys[itemId] ?? 0);
-  }
-
+  getItemQty(itemId: number): number { return itemId < 0 || itemId >= this.inventoryQtys.length ? 0 : (this.inventoryQtys[itemId] ?? 0); }
   getBagItemAt(slot: number): BagSlotView {
     if (slot < 0 || slot >= MAX_INVENTORY_SLOTS) return { itemId: 0, qty: 0, rarity: 0 };
-    return {
-      itemId: this.inventoryIds[slot] ?? 0,
-      qty: this.inventorySlotQtys[slot] ?? 0,
-      rarity: this.inventoryRarities[slot] ?? 0,
-    };
+    return { itemId: this.inventoryIds[slot] ?? 0, qty: this.inventorySlotQtys[slot] ?? 0, rarity: this.inventoryRarities[slot] ?? 0 };
   }
-
   findBagSlotByItemId(itemId: number): number {
     for (let i = 0; i < MAX_INVENTORY_SLOTS; i++) {
       if ((this.inventoryIds[i] ?? 0) === itemId && (this.inventorySlotQtys[i] ?? 0) > 0) return i;
@@ -458,61 +367,14 @@ export class WorldStateStore {
   }
 
   stepInterpolation(dtSec: number): void {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const isDashing = this.dashStartAtMs > 0 && nowMs - this.dashStartAtMs < this.dashDurationMs;
-    const glideStep = (isDashing ? DASH_GLIDE_TILES_PER_SEC : ENTITY_GLIDE_TILES_PER_SEC) * dtSec;
-    const freeStep = FREE_WALK_TILES_PER_SEC * dtSec;
-    const hasLocalMove = !this.playerDead && !this.freezeMode && (this.localMoveWx !== 0 || this.localMoveWy !== 0);
-
-    for (let i = 0; i < MAX_CLIENT_ENTITIES; i++) {
-      const ent = this.entities[i];
-      if (!ent || !ent.active) continue;
-
-      if (ent.entityId === this.selfId && isDashing) {
-        const t = Math.max(0, Math.min(1, (nowMs - this.dashStartAtMs) / this.dashDurationMs));
-        const ease = 1 - (1 - t) * (1 - t);
-        ent.renderX = this.dashFromX + (this.dashToX - this.dashFromX) * ease;
-        ent.renderY = this.dashFromY + (this.dashToY - this.dashFromY) * ease;
-        continue;
-      }
-
-      if (ent.entityId === this.selfId && hasLocalMove) {
-        const speedMul = this.defendActive ? 0.55 : 1.0;
-        const nextX = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderX + this.localMoveWx * freeStep * speedMul));
-        const nextY = Math.max(0, Math.min(MAP_SIZE - 1, ent.renderY + this.localMoveWy * freeStep * speedMul));
-        if (!isBlockedMapTile(this.currentMapId, nextX, nextY)) {
-          ent.renderX = nextX;
-          ent.renderY = nextY;
-        } else if (!isBlockedMapTile(this.currentMapId, nextX, ent.renderY)) {
-          ent.renderX = nextX;
-        } else if (!isBlockedMapTile(this.currentMapId, ent.renderX, nextY)) {
-          ent.renderY = nextY;
-        }
-        const dx = ent.tx - ent.renderX;
-        const dy = ent.ty - ent.renderY;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 8) {
-          ent.renderX = ent.tx; ent.renderY = ent.ty;
-        } else if (dist > 1.35) {
-          const pull = Math.min(1, dtSec * 4.5);
-          ent.renderX += dx * pull; ent.renderY += dy * pull;
-        }
-        continue;
-      }
-
-      const dx = ent.tx - ent.renderX;
-      const dy = ent.ty - ent.renderY;
-      const dist = Math.hypot(dx, dy);
-      const step = ent.entityId === this.selfId ? glideStep : ENTITY_GLIDE_TILES_PER_SEC * dtSec;
-      if (dist > 8) {
-        ent.renderX = ent.tx; ent.renderY = ent.ty;
-      } else if (dist <= step || dist < 1e-4) {
-        ent.renderX = ent.tx; ent.renderY = ent.ty;
-      } else {
-        const inv = step / dist;
-        ent.renderX += dx * inv; ent.renderY += dy * inv;
-      }
-    }
+    stepEntitiesInterpolation({
+      entities: this.entities, maxEntities: MAX_CLIENT_ENTITIES, selfId: this.selfId,
+      currentMapId: this.currentMapId, playerDead: this.playerDead, freezeMode: this.freezeMode,
+      defendActive: this.defendActive, localSprinting: this.localSprinting,
+      localMoveWx: this.localMoveWx, localMoveWy: this.localMoveWy,
+      dashStartAtMs: this.dashStartAtMs, dashDurationMs: this.dashDurationMs,
+      dashFromX: this.dashFromX, dashFromY: this.dashFromY, dashToX: this.dashToX, dashToY: this.dashToY,
+    }, dtSec);
   }
 
   private findFreeSlot(): number {

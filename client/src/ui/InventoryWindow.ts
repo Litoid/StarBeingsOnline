@@ -224,7 +224,7 @@ export class InventoryWindow {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Inventory (I)';
+    title.textContent = 'Bag (B)';
     const meta = document.createElement('div');
     meta.className = 'spark-hdr-meta';
     this.goldEl = document.createElement('span');

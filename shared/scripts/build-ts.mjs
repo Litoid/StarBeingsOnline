@@ -15,7 +15,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 // ===== BUILD CONFIGURATION =====
 const WORKSPACE_NAMES = ['shared', 'ghost', 'server', 'client'];
-const CLIENT_ASSET_VERSION = 'p3v2';
+const CLIENT_ASSET_VERSION = 'p9v2';
 
 // ===== FILE COLLECTION & REWRITING =====
 function collectFilesByExt(dir, ext, out) {
@@ -26,6 +26,9 @@ function collectFilesByExt(dir, ext, out) {
   for (const entry of entries) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name === 'three' && basename(dir) === 'vendor') {
+        continue;
+      }
       collectFilesByExt(full, ext, out);
     } else if (entry.isFile() && entry.name.endsWith(ext) && !entry.name.endsWith('.d.ts')) {
       out.push(full);
@@ -58,17 +61,19 @@ function versionClientDistImports(distDir, version) {
   const indexPath = join(distDir, 'index.html');
   if (existsSync(indexPath)) {
     const html = readFileSync(indexPath, 'utf8')
-      .replace(/(\.\/(?:vendor\/@rpg\/(?:shared|ghost)\/index|main)\.js)(?:\?[^"']*)?/g, `$1?v=${version}`)
+      .replace(/(\.\/(?:vendor\/@rpg\/(?:shared|ghost)\/index|vendor\/three\/three\.module\.min|main)\.js)(?:\?[^"']*)?/g, `$1?v=${version}`)
       .replace(/(\.\/ui\/[A-Za-z0-9_-]+\.css)(?:\?[^"']*)?/g, `$1?v=${version}`);
     writeFileSync(indexPath, html, 'utf8');
   }
-  const themeCss = join(distDir, 'ui', 'RoTheme.css');
-  if (existsSync(themeCss)) {
-    const css = readFileSync(themeCss, 'utf8').replace(
-      /(@import\s+['"]\.\/SparkWindows\.css)(?:\?[^'"]*)?(['"])/g,
-      `$1?v=${version}$2`,
-    );
-    writeFileSync(themeCss, css, 'utf8');
+  for (const cssName of ['StarTheme.css', 'RoTheme.css']) {
+    const themeCss = join(distDir, 'ui', cssName);
+    if (existsSync(themeCss)) {
+      const css = readFileSync(themeCss, 'utf8').replace(
+        /(@import\s+['"]\.\/SparkWindows\.css)(?:\?[^'"]*)?(['"])/g,
+        `$1?v=${version}$2`,
+      );
+      writeFileSync(themeCss, css, 'utf8');
+    }
   }
 }
 

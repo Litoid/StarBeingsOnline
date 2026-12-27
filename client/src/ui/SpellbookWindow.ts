@@ -100,7 +100,7 @@ export class SpellbookWindow {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Spellbook (K)';
+    title.textContent = 'Skills (K)';
     const meta = document.createElement('div');
     meta.className = 'spark-hdr-meta';
     this.ptsEl = document.createElement('span');

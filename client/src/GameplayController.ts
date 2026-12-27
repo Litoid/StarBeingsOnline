@@ -1,24 +1,12 @@
 // made by alienGraphs | client/src/GameplayController.ts
 import {
-  COMBAT_EVENT_FLAG_BITS,
-  ENTITY_KIND,
-  ITEM_CATALOG,
-  NPC_KIND,
-  QUEUED_ACTION_KIND,
-  SKILL_CAST_TICKS,
-  SKILL_TARGET_MODE,
-  TELEGRAPH_SHAPE,
-  TICK_MS,
-  chebyshevDistance,
-  clampTile,
-  getSpellById,
-  isRangedWeaponItem,
-  type QueuedPlayerAction,
-  type S2CCombatEventPacket,
-  type SkillId,
-  type SkillSlotId,
+  ENTITY_KIND, ITEM_CATALOG, NPC_KIND, QUEUED_ACTION_KIND, SKILL_CAST_TICKS, SKILL_TARGET_MODE,
+  TELEGRAPH_SHAPE, TICK_MS, chebyshevDistance, clampTile, getSpellById, isRangedWeaponItem,
+  type QueuedPlayerAction, type SkillId, type SkillSlotId,
 } from '@rpg/shared';
 import type { SoundEngine } from './audio/SoundEngine.js';
+import { handleCombatEventPacket } from './CombatPacketHandler.js';
+import { isMobileMode } from './input/InputMode.js';
 import type { ClientEntity, WorldStateStore } from './net/WorldStateStore.js';
 import type { WsTransport } from './net/WsTransport.js';
 import type { AssetManifest } from './render/AssetManifest.js';
@@ -27,20 +15,15 @@ import type { IsometricScene, SceneTapEvent } from './render/IsometricScene.js';
 import { isBlockedMapTile } from './render/TwilightMaps.js';
 import type { HudController, SparkArtProvider } from './ui/HudController.js';
 
+export { handleCombatEventPacket };
+
 export const KAFRA_FALLBACK_ENTITY_ID = 2002;
 const AUTO_ATTACK_CD_MS = 520;
 const CAST_LOCK_MS = SKILL_CAST_TICKS * TICK_MS;
 
 // Aligned with IsoProjection.worldVecToDir8 (0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW)
 export const DIR8_OFFSETS: readonly (readonly [number, number])[] = [
-  [0, -1],
-  [1, -1],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-  [-1, 1],
-  [-1, 0],
-  [-1, -1],
+  [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1],
 ];
 
 export interface GameplayActionContext {
@@ -69,9 +52,8 @@ export function buildAllItemIcons(assets: AssetManifest): Record<number, string>
     const def = ITEM_CATALOG[i];
     if (!def) continue;
     const url = assets.getItemIconUrl(def.id);
-    if (url.length > 0) {
-      icons[def.id] = url;
-    } else {
+    if (url.length > 0) icons[def.id] = url;
+    else {
       const sprite = assets.getDropSprite(def.id);
       if (sprite instanceof HTMLCanvasElement) icons[def.id] = sprite.toDataURL();
     }
@@ -90,10 +72,7 @@ export function findKafraEntityId(store: WorldStateStore): number {
 }
 
 export function computeWasdTargetTile(
-  store: WorldStateStore,
-  wx: number,
-  wy: number,
-  sprinting = false,
+  store: WorldStateStore, wx: number, wy: number, sprinting = false,
 ): { tx: number; ty: number } | null {
   const selfEnt = store.getEntityById(store.selfId);
   const baseX = selfEnt ? selfEnt.renderX : store.selfTx;
@@ -107,28 +86,19 @@ export function computeWasdTargetTile(
   if (isBlockedMapTile(mapId, tx, ty)) {
     const altX = clampTile(Math.round(baseX + wx));
     const altY = clampTile(Math.round(baseY + wy));
-    if ((altX !== store.selfTx || altY !== store.selfTy) && !isBlockedMapTile(mapId, altX, altY)) {
-      return { tx: altX, ty: altY };
-    }
+    if ((altX !== store.selfTx || altY !== store.selfTy) && !isBlockedMapTile(mapId, altX, altY)) return { tx: altX, ty: altY };
     const slideX = clampTile(Math.round(baseX + wx * 2));
-    if (slideX !== store.selfTx && !isBlockedMapTile(mapId, slideX, store.selfTy)) {
-      return { tx: slideX, ty: store.selfTy };
-    }
+    if (slideX !== store.selfTx && !isBlockedMapTile(mapId, slideX, store.selfTy)) return { tx: slideX, ty: store.selfTy };
     const slideY = clampTile(Math.round(baseY + wy * 2));
-    if (slideY !== store.selfTy && !isBlockedMapTile(mapId, store.selfTx, slideY)) {
-      return { tx: store.selfTx, ty: slideY };
-    }
+    if (slideY !== store.selfTy && !isBlockedMapTile(mapId, store.selfTx, slideY)) return { tx: store.selfTx, ty: slideY };
     return null;
   }
   return { tx, ty };
 }
 
-// ===== DIRECTIONAL BASIC ATTACK (TWIN-STICK RANGED & MELEE, NO AUTO-SELECT) =====
+// ===== DIRECTIONAL BASIC ATTACK (MOBILE ATTACK STICK) =====
 export function performDirectionalAttack(
-  ctx: GameplayActionContext,
-  worldDirX: number,
-  worldDirY: number,
-  nowMs: number,
+  ctx: GameplayActionContext, worldDirX: number, worldDirY: number, nowMs: number,
 ): void {
   const { store, scene, sound } = ctx;
   if (store.playerDead) return;
@@ -158,39 +128,30 @@ export function performDirectionalAttack(
     const dot = (dx * ux + dy * uy) / d;
     if (dot < 0.65) continue;
     const score = d - dot * 1.2;
-    if (score < bestScore) {
-      bestScore = score;
-      bestId = ent.entityId;
-      bestX = ent.renderX;
-      bestY = ent.renderY;
-    }
+    if (score < bestScore) { bestScore = score; bestId = ent.entityId; bestX = ent.renderX; bestY = ent.renderY; }
   }
 
   if (bestId > 0) {
     ctx.transport()?.sendBasicAttack(bestId);
     if (ctx.qaMode) {
       scene.vfx.spawnDamagePop(bestX, bestY, -28, nowMs, false);
-      scene.vfx.spawnSkillEffect(bestX, bestY, 14, nowMs);
+      scene.vfx.spawnSkillEffect(bestX, bestY, 14);
     }
   }
   if (ranged) {
     sound.playLaserBolt();
-    scene.vfx.spawnProjectile(sx, sy, bestX, bestY, '#6ef0ff', nowMs);
+    scene.vfx.spawnProjectile(sx, sy, bestX, bestY, '#6ef0ff');
   } else {
     sound.playMeleeSlash();
-    scene.vfx.spawnSkillEffect(bestX, bestY, 12, nowMs);
+    scene.vfx.spawnSkillEffect(bestX, bestY, 12);
   }
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== 2-TAP + HOLD-PREVIEW SPELL CASTING (ZERO AUTO-TARGET + HARD CAST LOCK) =====
+// ===== DESKTOP SMART-CAST + MOBILE 2-TAP AIM SPELL CASTING =====
 export function fireSpellAt(
-  ctx: GameplayActionContext,
-  hotbarSlot: number,
-  spellId: number,
-  targetEntityId: number,
-  tx: number,
-  ty: number,
+  ctx: GameplayActionContext, hotbarSlot: number, spellId: number,
+  targetEntityId: number, tx: number, ty: number,
 ): void {
   const nowMs = performance.now();
   if (nowMs < ctx.store.castLockUntilMs) return;
@@ -198,38 +159,69 @@ export function fireSpellAt(
   const clampedSlot = Math.max(0, Math.min(3, hotbarSlot)) as SkillSlotId;
   ctx.submitPlayerAction({
     kind: QUEUED_ACTION_KIND.SKILL,
-    tx: clampTile(Math.round(tx)),
-    ty: clampTile(Math.round(ty)),
-    slotId: clampedSlot,
-    skillId: spellId as SkillId,
-    targetEntityId,
+    tx: clampTile(Math.round(tx)), ty: clampTile(Math.round(ty)),
+    slotId: clampedSlot, skillId: spellId as SkillId, targetEntityId,
   });
 }
 
+function clampSpellPoint(
+  store: WorldStateStore, scene: IsometricScene, maxRange: number, tx: number, ty: number, isSelf: boolean,
+): { tx: number; ty: number } {
+  const selfEnt = store.getEntityById(store.selfId);
+  const sx = selfEnt ? selfEnt.renderX : store.selfTx;
+  const sy = selfEnt ? selfEnt.renderY : store.selfTy;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.05) {
+    store.localFacingDir8 = scene.proj.worldVecToDir8(dx / dist, dy / dist);
+    if (dist > maxRange) return { tx: clampTile(Math.round(sx + (dx / dist) * maxRange)), ty: clampTile(Math.round(sy + (dy / dist) * maxRange)) };
+    if (dist < 1.5 && !isSelf) return { tx: clampTile(Math.round(sx + (dx / dist) * 2.0)), ty: clampTile(Math.round(sy + (dy / dist) * 2.0)) };
+    return { tx: clampTile(Math.round(tx)), ty: clampTile(Math.round(ty)) };
+  }
+  const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
+  const [ox, oy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+  return { tx: clampTile(store.selfTx + ox * 3), ty: clampTile(store.selfTy + oy * 3) };
+}
+
 export function triggerSpellSlot(
-  ctx: GameplayActionContext,
-  hotbarSlot: number,
-  spellId: number,
-  _fromDirectTap: boolean,
+  ctx: GameplayActionContext, hotbarSlot: number, spellId: number, _fromDirectTap: boolean,
 ): void {
-  const { store } = ctx;
+  const { store, scene } = ctx;
   if (store.playerDead || spellId <= 0 || performance.now() < store.castLockUntilMs) return;
   const spec = getSpellById(spellId);
   if (!spec) return;
 
-  // Self-cast spells (e.g. Heal) cast immediately
   if (spec.shape === TELEGRAPH_SHAPE.SELF || spec.targetMode === SKILL_TARGET_MODE.SELF) {
     store.aimSpellId = 0;
     fireSpellAt(ctx, hotbarSlot, spellId, store.selfId, store.selfTx, store.selfTy);
     return;
   }
-  // Tap same armed skill again -> cancel aim
-  if (store.aimSpellId === spellId) {
+
+  // Desktop: Instant smart-cast toward live mouse cursor (or selected target / facing direction)
+  if (!isMobileMode()) {
     store.aimSpellId = 0;
+    let rawTx = store.aimTx;
+    let rawTy = store.aimTy;
+    if (rawTx < 0 || rawTy < 0) {
+      const target = store.selectedTargetId > 0 ? store.getEntityById(store.selectedTargetId) : undefined;
+      if (target) { rawTx = target.tx; rawTy = target.ty; }
+      else {
+        const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
+        const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
+        const dist = Math.max(2, Math.min(4, spec.rangeTiles > 0 ? spec.rangeTiles : 4));
+        rawTx = store.selfTx + dx * dist; rawTy = store.selfTy + dy * dist;
+      }
+    }
+    const maxRange = spec.rangeTiles > 0 ? spec.rangeTiles : 7;
+    const pt = clampSpellPoint(store, scene, maxRange, rawTx, rawTy, false);
+    ctx.recordActivity?.();
+    fireSpellAt(ctx, hotbarSlot, spellId, 0, pt.tx, pt.ty);
     return;
   }
 
-  // Tap 1: Arm spell & place preview marker forward so player sees it's ready
+  // Mobile: 2-tap + drag-aim preview
+  if (store.aimSpellId === spellId) { store.aimSpellId = 0; return; }
   store.aimSpellId = spellId;
   const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
   const [dx, dy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
@@ -238,11 +230,8 @@ export function triggerSpellSlot(
   store.aimTy = clampTile(store.selfTy + dy * castDist);
 }
 
-// Tap 2 (quick tap OR hold-drag-release on canvas) casts armed spell in that exact direction/spot
 export function confirmAimedSpell(
-  ctx: GameplayActionContext,
-  tile: TileCoord,
-  _entity: ClientEntity | null,
+  ctx: GameplayActionContext, tile: TileCoord, _entity: ClientEntity | null,
 ): void {
   const { store, scene } = ctx;
   if (store.playerDead || store.aimSpellId <= 0) return;
@@ -251,71 +240,23 @@ export function confirmAimedSpell(
   if (performance.now() < store.castLockUntilMs) return;
 
   const spec = getSpellById(spellId);
-  const selfEnt = store.getEntityById(store.selfId);
-  const sx = selfEnt ? selfEnt.renderX : store.selfTx;
-  const sy = selfEnt ? selfEnt.renderY : store.selfTy;
-
-  let tx = tile.tx;
-  let ty = tile.ty;
-  const dx = tx - sx;
-  const dy = ty - sy;
-  const dist = Math.hypot(dx, dy);
-  if (dist > 0.05) {
-    store.localFacingDir8 = scene.proj.worldVecToDir8(dx / dist, dy / dist);
-    const maxRange = spec && spec.rangeTiles > 0 ? spec.rangeTiles : 7;
-    if (dist > maxRange) {
-      tx = clampTile(Math.round(sx + (dx / dist) * maxRange));
-      ty = clampTile(Math.round(sy + (dy / dist) * maxRange));
-    } else if (dist < 1.5 && (!spec || spec.shape !== TELEGRAPH_SHAPE.SELF)) {
-      tx = clampTile(Math.round(sx + (dx / dist) * 2.0));
-      ty = clampTile(Math.round(sy + (dy / dist) * 2.0));
-    }
-  } else {
-    const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
-    const [ox, oy] = DIR8_OFFSETS[dirIdx] ?? [0, 1];
-    tx = clampTile(store.selfTx + ox * 3);
-    ty = clampTile(store.selfTy + oy * 3);
-  }
-
+  const maxRange = spec && spec.rangeTiles > 0 ? spec.rangeTiles : 7;
+  const pt = clampSpellPoint(store, scene, maxRange, tile.tx, tile.ty, spec?.shape === TELEGRAPH_SHAPE.SELF);
   let slotIdx = 0;
   for (let i = 0; i < store.hotbarSpells.length; i++) {
     if (store.hotbarSpells[i] === spellId) { slotIdx = i; break; }
   }
   ctx.recordActivity?.();
-  fireSpellAt(ctx, slotIdx, spellId, 0, tx, ty);
+  fireSpellAt(ctx, slotIdx, spellId, 0, pt.tx, pt.ty);
 }
 
-// Legacy exports kept no-op safe for any callers
-export function updateDragSpellAim(
-  _ctx: GameplayActionContext,
-  _spellId: number,
-  _screenDx: number,
-  _screenDy: number,
-): void { /* 2-tap + canvas hold-preview replaces edge drag */ }
-
-export function releaseDragSpellAim(
-  ctx: GameplayActionContext,
-  hotbarSlot: number,
-  spellId: number,
-  _screenDx: number,
-  _screenDy: number,
-  _wasDragged: boolean,
-): void {
-  triggerSpellSlot(ctx, hotbarSlot, spellId, true);
-}
-
-// ===== CONTINUOUS AUTO-ATTACK TICK =====
 export function tickAutoAttack(ctx: GameplayActionContext, nowMs: number): void {
   const { store, scene, sound } = ctx;
   if (store.playerDead || store.autoAttackTargetId === 0) return;
-  if (Math.hypot(store.localMoveWx, store.localMoveWy) > 0.12) {
-    store.autoAttackTargetId = 0;
-    return;
-  }
+  if (Math.hypot(store.localMoveWx, store.localMoveWy) > 0.12) { store.autoAttackTargetId = 0; return; }
   const target = store.getEntityById(store.autoAttackTargetId);
   if (!target || !target.active || target.kind !== ENTITY_KIND.MONSTER || target.hpOrQty <= 0) {
-    store.autoAttackTargetId = 0;
-    return;
+    store.autoAttackTargetId = 0; return;
   }
   const ranged = isRangedWeaponItem(store.equipIds[0] ?? 0);
   const maxRange = ranged ? 8 : 2;
@@ -323,26 +264,19 @@ export function tickAutoAttack(ctx: GameplayActionContext, nowMs: number): void 
   if (dist > maxRange) {
     if (nowMs >= store.autoAttackNextAtMs) {
       store.autoAttackNextAtMs = nowMs + 300;
-      ctx.submitPlayerAction({
-        kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty,
-        slotId: 0, skillId: 1, targetEntityId: 0,
-      });
+      ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
     }
     return;
   }
   if (nowMs < store.autoAttackNextAtMs) return;
   store.autoAttackNextAtMs = nowMs + AUTO_ATTACK_CD_MS;
   ctx.transport()?.sendBasicAttack(target.entityId);
-  if (ranged) {
-    sound.playLaserBolt();
-    scene.vfx.spawnProjectile(store.selfTx, store.selfTy, target.renderX, target.renderY, '#6ef0ff', nowMs);
-  } else {
-    sound.playMeleeSlash();
-  }
+  if (ranged) { sound.playLaserBolt(); scene.vfx.spawnProjectile(store.selfTx, store.selfTy, target.renderX, target.renderY, '#6ef0ff'); }
+  else sound.playMeleeSlash();
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== CANVAS TAP: AIM CONFIRM, 1-TAP SELECT, 2-TAP INTERACT / MOVE / AUTO-ATTACK =====
+// ===== CANVAS TAP / CLICK HANDLER =====
 export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): void {
   const { store, scene, sound } = ctx;
   const transport = ctx.transport();
@@ -350,30 +284,20 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
   if (store.playerDead) return;
   ctx.recordActivity?.();
 
-  if (store.aimSpellId > 0) {
-    confirmAimedSpell(ctx, ev.tile, ev.entity);
-    return;
-  }
+  if (store.aimSpellId > 0) { confirmAimedSpell(ctx, ev.tile, ev.entity); return; }
 
   if (ev.entity) {
     const dist = chebyshevDistance(store.selfTx, store.selfTy, ev.entity.tx, ev.entity.ty);
     if (ev.entity.kind === ENTITY_KIND.GROUND_DROP) {
-      ctx.submitPlayerAction({
-        kind: QUEUED_ACTION_KIND.PICKUP, tx: ev.entity.tx, ty: ev.entity.ty,
-        slotId: 0, skillId: 1, targetEntityId: ev.entity.entityId,
-      });
+      ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.PICKUP, tx: ev.entity.tx, ty: ev.entity.ty, slotId: 0, skillId: 1, targetEntityId: ev.entity.entityId });
       return;
     }
     if (ev.entity.kind === ENTITY_KIND.NPC) {
-      store.selectedTargetId = ev.entity.entityId;
-      store.selectedTx = ev.entity.tx;
-      store.selectedTy = ev.entity.ty;
+      store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
       if (ev.tapCount < 2) return;
-      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty, performance.now());
-      if (ev.entity.archetypeOrItemId === NPC_KIND.KAFRA_WARP) {
-        sound.playNpcChime();
-        hud?.openWarpModal();
-      } else if (ev.entity.archetypeOrItemId === NPC_KIND.HEALER) {
+      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
+      if (ev.entity.archetypeOrItemId === NPC_KIND.KAFRA_WARP) { sound.playNpcChime(); hud?.openWarpModal(); }
+      else if (ev.entity.archetypeOrItemId === NPC_KIND.HEALER) {
         transport?.sendInteract(ev.entity.entityId, 0);
         sound.playNpcChime();
         hud?.showToast('Medic Aria restored HP & MP!');
@@ -381,111 +305,30 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
       return;
     }
     if (ev.entity.kind === ENTITY_KIND.PORTAL || ev.entity.kind === ENTITY_KIND.CHEST) {
-      store.selectedTargetId = ev.entity.entityId;
-      store.selectedTx = ev.entity.tx;
-      store.selectedTy = ev.entity.ty;
+      store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
       if (ev.tapCount < 2) return;
-      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty, performance.now());
-      if (dist <= 3) {
-        transport?.sendInteract(ev.entity.entityId, 0);
-      } else {
+      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
+      if (dist <= 3) transport?.sendInteract(ev.entity.entityId, 0);
+      else {
         store.autoAttackTargetId = 0;
-        ctx.submitPlayerAction({
-          kind: QUEUED_ACTION_KIND.MOVE, tx: ev.entity.tx, ty: ev.entity.ty,
-          slotId: 0, skillId: 1, targetEntityId: 0,
-        });
+        ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: ev.entity.tx, ty: ev.entity.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
       }
       return;
     }
     if (ev.entity.kind === ENTITY_KIND.MONSTER) {
-      store.selectedTargetId = ev.entity.entityId;
-      store.selectedTx = ev.entity.tx;
-      store.selectedTy = ev.entity.ty;
-      if (ev.tapCount < 2) {
-        if (store.autoAttackTargetId !== ev.entity.entityId) store.autoAttackTargetId = 0;
-        return;
-      }
-      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty, performance.now());
-      store.autoAttackTargetId = ev.entity.entityId;
-      store.autoAttackNextAtMs = 0;
+      store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
+      if (ev.tapCount < 2) { if (store.autoAttackTargetId !== ev.entity.entityId) store.autoAttackTargetId = 0; return; }
+      scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
+      store.autoAttackTargetId = ev.entity.entityId; store.autoAttackNextAtMs = 0;
       tickAutoAttack(ctx, performance.now());
       return;
     }
   }
 
-  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) {
-    sound.playBlocked();
-    return;
-  }
-  store.selectedTargetId = 0;
-  store.selectedTx = ev.tile.tx;
-  store.selectedTy = ev.tile.ty;
+  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }
+  store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
   if (ev.tapCount < 2) return;
-  scene.vfx.spawnMoveRipple(ev.tile.tx, ev.tile.ty, performance.now());
+  scene.vfx.spawnMoveRipple(ev.tile.tx, ev.tile.ty);
   store.autoAttackTargetId = 0;
-  ctx.submitPlayerAction({
-    kind: QUEUED_ACTION_KIND.MOVE, tx: ev.tile.tx, ty: ev.tile.ty,
-    slotId: 0, skillId: 1, targetEntityId: 0,
-  });
-}
-
-// ===== COMBAT EVENT HANDLER =====
-export function handleCombatEventPacket(
-  pkt: S2CCombatEventPacket,
-  store: WorldStateStore,
-  scene: IsometricScene,
-  sound: SoundEngine,
-  hud: HudController | null,
-  syncZoneAudio: () => void,
-): void {
-  const nowMs = performance.now();
-  const isCrit = (pkt.flags & COMBAT_EVENT_FLAG_BITS.CRITICAL_HIT) !== 0;
-  const isMiss = (pkt.flags & COMBAT_EVENT_FLAG_BITS.MISS) !== 0;
-  const isLucky = (pkt.flags & COMBAT_EVENT_FLAG_BITS.LUCKY_DODGE) !== 0;
-  const isLevelUp = (pkt.flags & COMBAT_EVENT_FLAG_BITS.LEVEL_UP) !== 0;
-  const isPlayerDied = (pkt.flags & COMBAT_EVENT_FLAG_BITS.PLAYER_DIED) !== 0;
-  const isRespawned = (pkt.flags & COMBAT_EVENT_FLAG_BITS.RESPAWNED_TOWN) !== 0;
-  const isHeal = pkt.hpDelta > 0 && !isRespawned;
-  const srcEnt = store.getEntityById(pkt.srcId);
-  const dstBefore = store.getEntityById(pkt.dstId);
-  const targetDied = !isRespawned && pkt.newHp === 0 && !!dstBefore && dstBefore.kind === ENTITY_KIND.MONSTER;
-
-  store.applyCombatEvent(pkt.dstId, pkt.hpDelta, pkt.newHp, nowMs, pkt.flags);
-  const dstAfter = store.getEntityById(pkt.dstId);
-  const dstX = dstAfter ? dstAfter.renderX : dstBefore ? dstBefore.renderX : store.selfTx;
-  const dstY = dstAfter ? dstAfter.renderY : dstBefore ? dstBefore.renderY : store.selfTy;
-  const srcX = srcEnt ? srcEnt.renderX : dstX;
-  const srcY = srcEnt ? srcEnt.renderY : dstY;
-
-  if (isMiss) scene.vfx.spawnMissedPop(dstX, dstY, nowMs);
-  else if (isLucky) scene.vfx.spawnLuckyPop(dstX, dstY, nowMs);
-  else scene.spawnCombatEffect(srcX, srcY, dstX, dstY, pkt.skillId, pkt.hpDelta, isCrit, isHeal, targetDied);
-
-  if (isCrit && pkt.srcId === store.selfId) hud?.showPortraitReaction('💥', 'crit', 1100);
-  else if (pkt.dstId === store.selfId && pkt.hpDelta < 0) {
-    scene.triggerShake(isCrit ? 7.5 : 5, isCrit ? 220 : 160);
-    hud?.showPortraitReaction('!', 'hurt', 850);
-  }
-  if (isLevelUp && pkt.dstId === store.selfId) {
-    sound.playLevelUp();
-    hud?.showPortraitReaction('⭐', 'levelup', 1800);
-    hud?.showToast('Level Up! +5 Stat Pts, +1 Skill Pt', 3200);
-  }
-  if (isRespawned && pkt.dstId === store.selfId) {
-    sound.playRespawn();
-    syncZoneAudio();
-    hud?.appendLog('Respawned at Starhaven Base.');
-  } else if (isPlayerDied && pkt.dstId === store.selfId) {
-    sound.playPlayerDeath();
-    hud?.showPortraitReaction('💀', 'hurt', 2000);
-    hud?.appendLog('You have been defeated...');
-  } else if (isHeal) sound.playHeal();
-  else if (targetDied) sound.playMonsterDie();
-  else if (pkt.dstId === store.selfId) sound.playMonsterHit(isCrit);
-  else if (pkt.srcId === store.selfId && !isMiss && !isLucky) sound.playSkillHit(pkt.skillId, isCrit);
-
-  if (!isPlayerDied && !isRespawned && (pkt.dstId === store.selfId || pkt.srcId === store.selfId)) {
-    const msg = isMiss ? 'Miss' : isLucky ? 'Lucky Dodge!' : `${isCrit ? 'CRIT! ' : ''}${isHeal ? 'healed' : 'dealt'} ${Math.abs(pkt.hpDelta)} HP`;
-    hud?.appendLog(msg);
-  }
+  ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: ev.tile.tx, ty: ev.tile.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
 }

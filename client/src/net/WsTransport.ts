@@ -135,8 +135,9 @@ export class WsTransport {
   }
 
   // ===== C2S SENDERS =====
-  sendMove(tx: number, ty: number): void {
-    const seq = this.moveSeq; this.moveSeq = (this.moveSeq + 1) & 0xffff;
+  sendMove(tx: number, ty: number, sprinting = false): void {
+    const seq = (this.moveSeq & 0x7fff) | (sprinting ? 0x8000 : 0);
+    this.moveSeq = (this.moveSeq + 1) & 0x7fff;
     this.sendFrame(encodeC2SMoveTarget(this.txScratch, tx, ty, seq));
   }
   sendUseSkill(slotId: number, skillId: number, targetEntityId: number, tx: number, ty: number): void {

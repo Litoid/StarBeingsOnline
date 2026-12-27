@@ -1,7 +1,8 @@
 // made by alienGraphs | client/src/render/SceneInput.ts
+import { isMobileMode } from '../input/InputMode.js';
 import type { ClientEntity } from '../net/WorldStateStore.js';
-import type { CombatVfxLayer } from './CombatVfxLayer.js';
 import type { IsoProjection, TileCoord } from './IsoProjection.js';
+import type { SpellVfx3D } from './SpellVfx3D.js';
 
 export interface SceneInputCallbacks {
   onResize: () => void;
@@ -15,11 +16,13 @@ export interface SceneInputCallbacks {
 
 const DOUBLE_TAP_WINDOW_MS = 320;
 const DOUBLE_TAP_MAX_DIST_PX = 32;
+const HOLD_MOVE_INTERVAL_MS = 140;
 
+// ===== SCENE INPUT (DESKTOP DIRECT-CLICK + HOLD-MOVE / MOBILE 2-TAP + PINCH) =====
 export function bindSceneInputs(
   canvas: HTMLCanvasElement,
   proj: IsoProjection,
-  vfx: CombatVfxLayer,
+  vfx: SpellVfx3D,
   callbacks: SceneInputCallbacks,
 ): void {
   let rightDragging = false;
@@ -29,6 +32,9 @@ export function bindSceneInputs(
   let pointerDownPos: { x: number; y: number } | null = null;
   let pointerMoved = false;
   let aimHolding = false;
+  let leftHoldMoveActive = false;
+  let holdMoveLastMs = 0;
+  let holdCursor = { sx: 0, sy: 0 };
   let lastPinchDist = 0;
   let lastTwoFingerX = 0;
   let lastTapAtMs = 0;
@@ -43,6 +49,16 @@ export function bindSceneInputs(
     proj.zoomBy(ev.deltaY > 0 ? 0.92 : 1.09);
   }, { passive: false });
 
+  // Diablo-style continuous hold-to-move interval for desktop left mouse button
+  window.setInterval(() => {
+    if (!leftHoldMoveActive || isMobileMode() || callbacks.isAimingSpell?.()) return;
+    const now = performance.now();
+    if (now - holdMoveLastMs < HOLD_MOVE_INTERVAL_MS) return;
+    holdMoveLastMs = now;
+    const tile = proj.screenToClampedTile(holdCursor.sx, holdCursor.sy);
+    callbacks.onTap(holdCursor.sx, holdCursor.sy, tile, null, 2);
+  }, 60);
+
   canvas.addEventListener('pointerdown', (ev) => {
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
@@ -55,17 +71,29 @@ export function bindSceneInputs(
     }
     canvas.setPointerCapture(ev.pointerId);
     activePointers.set(ev.pointerId, { x: sx, y: sy });
+    holdCursor = { sx, sy };
+
     if (activePointers.size === 1) {
       pointerDownPos = { x: sx, y: sy };
       pointerMoved = false;
+      const isMouseDesktop = ev.pointerType === 'mouse' && !isMobileMode();
       if (callbacks.isAimingSpell?.()) {
         aimHolding = true;
         const tile = proj.screenToClampedTile(sx, sy);
         vfx.setHoverTile(tile.tx, tile.ty);
         callbacks.onAimMove?.(tile.tx, tile.ty);
+      } else if (isMouseDesktop) {
+        const entity = callbacks.hitTestEntity(sx, sy);
+        if (!entity) {
+          leftHoldMoveActive = true;
+          holdMoveLastMs = performance.now();
+          const tile = proj.screenToClampedTile(sx, sy);
+          callbacks.onTap(sx, sy, tile, null, 2);
+        }
       }
     } else if (activePointers.size === 2) {
       aimHolding = false;
+      leftHoldMoveActive = false;
       pointerMoved = true;
       const pts = Array.from(activePointers.values());
       lastPinchDist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
@@ -77,11 +105,12 @@ export function bindSceneInputs(
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
+    holdCursor = { sx, sy };
 
     if (rightDragging) {
       const dx = sx - lastDragX;
       if (Math.abs(dx) > 2) rightMoved = true;
-      proj.orbitYaw(dx * 0.008);
+      proj.orbitYaw(dx * -0.008);
       lastDragX = sx;
       return;
     }
@@ -93,7 +122,7 @@ export function bindSceneInputs(
         const dist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
         const midX = (pts[0]!.x + pts[1]!.x) * 0.5;
         if (lastPinchDist > 8) proj.zoomBy(dist / lastPinchDist);
-        proj.orbitYaw((midX - lastTwoFingerX) * 0.008);
+        proj.orbitYaw((midX - lastTwoFingerX) * -0.008);
         lastPinchDist = dist;
         lastTwoFingerX = midX;
         return;
@@ -124,6 +153,7 @@ export function bindSceneInputs(
       rightDragging = false;
       return;
     }
+    leftHoldMoveActive = false;
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
@@ -149,6 +179,14 @@ export function bindSceneInputs(
     }
 
     if (wasSingleTap) {
+      const tile = proj.screenToClampedTile(sx, sy);
+      const entity = callbacks.hitTestEntity(sx, sy);
+      const isMouseDesktop = ev.pointerType === 'mouse' && !isMobileMode();
+      if (isMouseDesktop) {
+        // Desktop: single click immediately acts (no mobile double-tap barrier)
+        if (entity) callbacks.onTap(sx, sy, tile, entity, 2);
+        return;
+      }
       const now = performance.now();
       const isDouble =
         now - lastTapAtMs <= DOUBLE_TAP_WINDOW_MS &&
@@ -156,8 +194,6 @@ export function bindSceneInputs(
       lastTapAtMs = isDouble ? 0 : now;
       lastTapX = sx;
       lastTapY = sy;
-      const tile = proj.screenToClampedTile(sx, sy);
-      const entity = callbacks.hitTestEntity(sx, sy);
       callbacks.onTap(sx, sy, tile, entity, isDouble ? 2 : 1);
     }
     if (activePointers.size === 0) {

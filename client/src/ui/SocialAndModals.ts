@@ -75,6 +75,7 @@ export class SocialAndModals {
     const pop = document.createElement('div');
     pop.id = 'ro-emote-pop';
     pop.className = 'spark-emote-pop ro-hidden';
+    const hdr = this.makeHdr('Emotes (L)', () => pop.classList.add('ro-hidden'));
     const grid = document.createElement('div');
     grid.className = 'spark-emote-grid';
     for (let i = 0; i < EMOTES.length; i++) {
@@ -82,7 +83,7 @@ export class SocialAndModals {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ro-btn spark-emote-btn';
-      btn.textContent = `${e.symbol} ${e.label}`;
+      btn.textContent = e.symbol === e.label ? e.label : `${e.symbol} ${e.label}`;
       btn.addEventListener('click', () => {
         this.actions.onSendChatEmote(e.id, '');
         pop.classList.add('ro-hidden');
@@ -111,7 +112,7 @@ export class SocialAndModals {
       }
     });
     form.append(input, sendBtn);
-    pop.append(grid, form);
+    pop.append(hdr, grid, form);
     return pop;
   }
 
@@ -151,7 +152,7 @@ export class SocialAndModals {
     const win = document.createElement('div');
     win.id = 'ro-settings-modal';
     win.className = 'spark-win spark-win-settings ro-hidden';
-    const hdr = this.makeHdr('Settings (Esc)', () => win.classList.add('ro-hidden'));
+    const hdr = this.makeHdr('Menu (Esc)', () => win.classList.add('ro-hidden'));
     const body = document.createElement('div');
     body.className = 'spark-win-body spark-settings-body';
 
@@ -181,6 +182,23 @@ export class SocialAndModals {
       this.setMuted(typeof res === 'boolean' ? res : !this.muted);
     });
 
+    const fsBtn = document.createElement('button');
+    fsBtn.id = 'btn-toggle-fullscreen';
+    fsBtn.type = 'button';
+    fsBtn.className = 'ro-btn';
+    const syncFsLabel = (): void => {
+      fsBtn.textContent = document.fullscreenElement ? '⛶ Exit Fullscreen' : '⛶ Toggle Fullscreen';
+    };
+    syncFsLabel();
+    document.addEventListener('fullscreenchange', syncFsLabel);
+    fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    });
+
     const ghostBtn = document.createElement('button');
     ghostBtn.id = 'btn-test-ghost';
     ghostBtn.type = 'button';
@@ -191,7 +209,7 @@ export class SocialAndModals {
       this.actions.onTestGhostIdle();
     });
 
-    body.append(volLbl, slider, this.muteBtn, ghostBtn);
+    body.append(volLbl, slider, this.muteBtn, fsBtn, ghostBtn);
     win.append(hdr, body);
     return win;
   }

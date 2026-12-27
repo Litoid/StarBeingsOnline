@@ -8,20 +8,16 @@ html, body {
   font-size: 12px; color: #eef2ff; background: #090b1d; user-select: none;
 }
 @keyframes ro-elastic-press {
-  0% { transform: scale(1); }
-  45% { transform: scale(0.92); }
-  80% { transform: scale(1.06); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1); } 45% { transform: scale(0.92); }
+  80% { transform: scale(1.06); } 100% { transform: scale(1); }
 }
 @keyframes spark-toast-in {
   0% { opacity: 0; transform: translate(-50%, 8px) scale(0.96); }
   100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 @keyframes spark-portrait-flinch {
-  0% { transform: translate(0, 0) scale(1); }
-  20% { transform: translate(-4px, 2px) scale(0.95); }
-  55% { transform: translate(3px, -1px) scale(1.02); }
-  100% { transform: translate(0, 0) scale(1); }
+  0% { transform: translate(0, 0) scale(1); } 20% { transform: translate(-4px, 2px) scale(0.95); }
+  55% { transform: translate(3px, -1px) scale(1.02); } 100% { transform: translate(0, 0) scale(1); }
 }
 @keyframes spark-low-hp-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(255, 70, 96, 0.25); }
@@ -116,15 +112,9 @@ html, body {
 .spark-portrait-wrap.is-casting .spark-portrait-inner {
   border-color: #6ef0ff; box-shadow: 0 0 14px rgba(110, 240, 255, 0.65), inset 0 0 12px rgba(110, 240, 255, 0.45);
 }
-.spark-portrait-wrap.is-low-hp .spark-portrait-inner {
-  border-color: #ff4a68; animation: spark-low-hp-pulse 1.1s ease-in-out infinite;
-}
-.spark-portrait-wrap.is-dead .spark-portrait-inner {
-  filter: grayscale(1) brightness(0.62); border-color: #5b627a;
-}
-.spark-portrait-bubbles {
-  position: absolute; top: -6px; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 22;
-}
+.spark-portrait-wrap.is-low-hp .spark-portrait-inner { border-color: #ff4a68; animation: spark-low-hp-pulse 1.1s ease-in-out infinite; }
+.spark-portrait-wrap.is-dead .spark-portrait-inner { filter: grayscale(1) brightness(0.62); border-color: #5b627a; }
+.spark-portrait-bubbles { position: absolute; top: -6px; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 22; }
 .spark-portrait-bubble {
   position: absolute; left: 0; top: 0; min-width: 24px; height: 24px; padding: 0 5px;
   border-radius: 999px; background: rgba(13, 15, 36, 0.94); border: 1.5px solid #e8be55;
@@ -132,10 +122,8 @@ html, body {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
   animation: spark-bubble-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.spark-bubble-crit { border-color: #ff6b4a; }
-.spark-bubble-hurt { border-color: #ff4a68; }
-.spark-bubble-levelup { border-color: #ffe066; }
-.spark-bubble-loot { border-color: #5ef296; }
+.spark-bubble-crit { border-color: #ff6b4a; } .spark-bubble-hurt { border-color: #ff4a68; }
+.spark-bubble-levelup { border-color: #ffe066; } .spark-bubble-loot { border-color: #5ef296; }
 .spark-bubble-emote { border-color: #4dd8ff; }
 
 .spark-lv-badge {
@@ -233,7 +221,7 @@ html, body {
   font-size: 9px; font-weight: 700; color: #b7c6f2; font-variant-numeric: tabular-nums;
 }
 
-/* ===== CIRCULAR HOTBAR (BOTTOM-RIGHT THUMB ZONE) ===== */
+/* ===== CIRCULAR HOTBAR (DEFAULT / MOBILE THUMB ZONE) ===== */
 .spark-hotbar {
   position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right));
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
@@ -242,31 +230,24 @@ html, body {
 .spark-spell-wrap { display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .spark-spell-col { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .spark-action-row { display: flex; align-items: center; gap: 6px; pointer-events: none; }
-
 .spark-hb-slot {
   position: relative; width: 52px; height: 52px; border-radius: 50%; padding: 0; cursor: pointer;
   pointer-events: auto; touch-action: none; flex-shrink: 0;
   background: radial-gradient(circle at 35% 30%, #262e63 0%, #0d1028 100%);
   border: 2.5px solid #4cc9ff; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  color: #eef2ff;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58), 0 0 10px rgba(76, 201, 255, 0.25);
+  color: #eef2ff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58), 0 0 10px rgba(76, 201, 255, 0.25);
   transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, border-color 0.14s ease;
 }
 .spark-hb-slot:active { animation: ro-elastic-press 0.18s ease; }
-.spark-hb-slot img,
-.spark-spell-orb img {
-  width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none;
-}
+.spark-hb-slot img, .spark-spell-orb img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none; }
 .spark-hb-shield { border-color: #66e0ff; color: #b8f4ff; }
 .spark-hb-defending {
-  border-color: #b8fbff !important;
+  border-color: #b8fbff !important; transform: scale(1.08);
   background: radial-gradient(circle at 35% 30%, #287ea6 0%, #0d2b4a 100%);
   box-shadow: 0 0 18px 4px rgba(102, 232, 255, 0.9) !important;
-  transform: scale(1.08);
 }
 .spark-hb-cancel {
-  width: 44px; height: 44px; border-color: #ff6b81; color: #ffffff;
-  font-size: 18px; font-weight: 900;
+  width: 44px; height: 44px; border-color: #ff6b81; color: #ffffff; font-size: 18px; font-weight: 900;
   background: radial-gradient(circle at 35% 30%, #e63956 0%, #7d1124 100%);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 14px rgba(255, 82, 108, 0.72);
 }
@@ -275,13 +256,9 @@ html, body {
 .spark-hb-letter { font-size: 16px; font-weight: 900; color: inherit; }
 .spark-hb-hp { width: 44px; height: 44px; border-color: #ff5a6e; box-shadow: 0 4px 12px rgba(0,0,0,0.55), 0 0 9px rgba(255,90,110,0.28); }
 .spark-hb-mp { width: 44px; height: 44px; border-color: #4aa3ff; box-shadow: 0 4px 12px rgba(0,0,0,0.55), 0 0 9px rgba(74,163,255,0.28); }
-.spark-hb-aim,
-.spark-hb-dragging {
-  border-color: #ffe07d !important;
-  border-width: 3px;
-  transform: scale(1.14);
-  animation: spark-aim-pulse 1.05s ease-in-out infinite;
-  z-index: 2;
+.spark-hb-aim, .spark-hb-dragging {
+  border-color: #ffe07d !important; border-width: 3px; transform: scale(1.14);
+  animation: spark-aim-pulse 1.05s ease-in-out infinite; z-index: 2;
 }
 .spark-hb-cd { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; display: none; }
 .spark-hb-key {
@@ -291,51 +268,31 @@ html, body {
 }
 .spark-hb-qty {
   position: absolute; top: 1px; left: 2px; padding: 0 4px; border-radius: 999px;
-  background: rgba(7, 9, 22, 0.88); color: #ffe07d; font-size: 9px; font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  background: rgba(7, 9, 22, 0.88); color: #ffe07d; font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums;
 }
-.spark-joystick.spark-joystick-sprint {
-  border-color: #ffe07d !important;
-  box-shadow: 0 0 18px rgba(255, 224, 125, 0.6) !important;
-}
+.spark-joystick.spark-joystick-sprint { border-color: #ffe07d !important; box-shadow: 0 0 18px rgba(255, 224, 125, 0.6) !important; }
 
-/* ===== RIGHT-SIDE DIRECTIONAL ATTACK JOYSTICK ===== */
+/* ===== MOBILE-ONLY ATTACK JOYSTICK ===== */
 .spark-attack-stick {
-  position: fixed;
-  right: max(74px, calc(env(safe-area-inset-right) + 70px));
+  position: fixed; right: max(74px, calc(env(safe-area-inset-right) + 70px));
   bottom: max(70px, calc(env(safe-area-inset-bottom) + 66px));
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
+  width: 76px; height: 76px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, rgba(74, 24, 48, 0.72) 0%, rgba(16, 14, 38, 0.82) 100%);
   border: 2px solid rgba(255, 118, 138, 0.68);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 12px rgba(255, 92, 122, 0.28);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  touch-action: none;
-  z-index: 17;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: auto; touch-action: none; z-index: 17;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.spark-attack-stick.is-active {
-  border-color: #6ef0ff;
-  box-shadow: 0 0 18px rgba(110, 240, 255, 0.62);
-}
+.spark-attack-stick.is-active { border-color: #6ef0ff; box-shadow: 0 0 18px rgba(110, 240, 255, 0.62); }
 .spark-attack-knob {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 38px; height: 38px; border-radius: 50%;
   background: linear-gradient(180deg, #ff5f7e 0%, #a8244b 100%);
-  border: 2px solid rgba(255, 232, 238, 0.85);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
+  border: 2px solid rgba(255, 232, 238, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
 
-/* ===== MONITOR & CHAT LOG (TOP-LEFT BELOW HERO BAR) ===== */
+/* ===== MONITOR & CHAT LOG + TOAST ===== */
 .ro-log-win {
   position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left));
   width: min(290px, calc(100vw - 24px)); background: rgba(11, 13, 30, 0.86);
@@ -356,10 +313,8 @@ html, body {
 .ro-mon-offline { background: #9aa7bd; }
 .ro-mon-text { color: #e8f1ff; overflow: hidden; text-overflow: ellipsis; }
 .ro-mon-text-idle { color: #7ef7b4; }
-.ro-log-body { height: 54px; overflow-y: auto; padding: 4px 8px; font-size: 10px; line-height: 1.35; color: #cbd5f5; }
+.ro-log-body { height: 64px; overflow-y: auto; padding: 5px 8px; font-size: 10px; line-height: 1.4; color: #cbd5f5; }
 .ro-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* ===== FLOATING TOAST ===== */
 .spark-toast {
   position: fixed; bottom: max(126px, calc(env(safe-area-inset-bottom) + 120px)); left: 50%; transform: translateX(-50%);
   padding: 7px 16px; border-radius: 999px; z-index: 95; pointer-events: none;
@@ -370,74 +325,44 @@ html, body {
 
 /* ===== MOBILE PORTRAIT: LOWER-RIGHT THUMB HOTBAR + TOP-LEFT CHAT LOG ===== */
 @media (max-width: 720px) {
-  .spark-tl { max-width: calc(100vw - 122px); gap: 4px; }
+  .spark-tl { max-width: calc(100vw - 134px); gap: 4px; }
   .spark-hero-row { gap: 6px; }
   .spark-portrait-wrap, .spark-xp-svg { width: 48px; height: 48px; }
   .spark-portrait-inner { inset: 4px; }
   .spark-lv-badge { min-width: 19px; height: 17px; font-size: 9px; bottom: -3px; }
   .spark-vitals-col { min-width: 0; width: 100%; max-width: 192px; gap: 3px; padding-top: 1px; }
   .spark-hero-name { font-size: 11px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .spark-bar { height: 13px; }
-  .spark-bar-text { font-size: 9px; }
-  .spark-toggle-row { gap: 4px; }
-  .spark-round-btn { width: 26px; height: 26px; }
+  .spark-bar { height: 13px; } .spark-bar-text { font-size: 9px; }
+  .spark-toggle-row { gap: 4px; } .spark-round-btn { width: 26px; height: 26px; }
   .spark-quest-mini { max-width: 196px; font-size: 9px; padding: 2px 8px; }
-  .ro-minimap-win { width: 106px; }
-  .ro-minimap-canvas { width: 96px; height: 96px; margin: 4px; }
-
-  /* Chat log in top-left below player thumbnail/quest reminder */
+  .ro-minimap-win { width: 124px; }
+  .ro-minimap-title { font-size: 9px; }
+  .ro-minimap-canvas { width: 114px; height: 114px; margin: 4px; }
   .ro-log-win {
     top: calc(max(10px, env(safe-area-inset-top)) + 114px);
-    left: max(10px, env(safe-area-inset-left));
-    right: auto;
-    bottom: auto;
+    left: max(10px, env(safe-area-inset-left)); right: auto; bottom: auto;
     width: min(214px, calc(100vw - 134px));
   }
   .ro-log-body { height: 34px; }
-
-  /* Lower-right thumb zone hotbar (anchored from bottom, never too high) */
-  .spark-hotbar {
-    top: auto;
-    bottom: max(10px, env(safe-area-inset-bottom));
-    right: max(8px, env(safe-area-inset-right));
-    gap: 7px;
-  }
-  .spark-spell-col { gap: 6px; }
-  .spark-hb-slot { width: 48px; height: 48px; }
-  .spark-hb-cancel { width: 42px; height: 42px; }
-  .spark-hb-dash, .spark-hb-jump, .spark-hb-hp, .spark-hb-mp { width: 42px; height: 42px; }
-
-  .spark-joystick {
-    left: max(14px, env(safe-area-inset-left));
-    bottom: max(18px, env(safe-area-inset-bottom));
-    width: 88px; height: 88px;
-  }
+  .spark-hotbar { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); right: max(8px, env(safe-area-inset-right)); gap: 7px; }
+  .spark-spell-col { gap: 6px; } .spark-hb-slot { width: 48px; height: 48px; }
+  .spark-hb-cancel, .spark-hb-dash, .spark-hb-jump, .spark-hb-hp, .spark-hb-mp { width: 42px; height: 42px; }
+  .spark-joystick { left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 88px; height: 88px; }
   .spark-attack-stick {
     right: calc(max(8px, env(safe-area-inset-right)) + 60px);
-    bottom: max(62px, calc(env(safe-area-inset-bottom) + 58px));
-    width: 74px; height: 74px;
+    bottom: max(62px, calc(env(safe-area-inset-bottom) + 58px)); width: 74px; height: 74px;
   }
-  .spark-toast {
-    bottom: max(164px, calc(env(safe-area-inset-bottom) + 158px));
-    font-size: 11px;
-    padding: 6px 14px;
-  }
+  .spark-toast { bottom: max(164px, calc(env(safe-area-inset-bottom) + 158px)); font-size: 11px; padding: 6px 14px; }
 }
 
 /* ===== MOBILE LANDSCAPE: COMPACT HORIZONTAL BOTTOM-RIGHT HOTBAR ===== */
 @media (orientation: landscape) and (max-height: 500px) {
-  .ro-minimap-win { width: 102px; }
-  .ro-minimap-canvas { width: 92px; height: 92px; }
+  .ro-minimap-win { width: 102px; } .ro-minimap-canvas { width: 92px; height: 92px; }
   .spark-hotbar {
-    top: auto;
-    right: max(10px, env(safe-area-inset-right));
-    bottom: max(8px, env(safe-area-inset-bottom));
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 6px;
+    top: auto; right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom));
+    flex-direction: row; align-items: flex-end; gap: 6px;
   }
-  .spark-spell-col { flex-direction: row; gap: 5px; }
-  .spark-action-row { gap: 5px; }
+  .spark-spell-col { flex-direction: row; gap: 5px; } .spark-action-row { gap: 5px; }
   .spark-hb-slot { width: 40px; height: 40px; }
   .spark-hb-cancel, .spark-hb-dash, .spark-hb-jump, .spark-hb-hp, .spark-hb-mp { width: 38px; height: 38px; }
   .spark-joystick { left: max(10px, env(safe-area-inset-left)); bottom: 12px; width: 76px; height: 76px; }

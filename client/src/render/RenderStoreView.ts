@@ -21,6 +21,7 @@ export interface RenderSocialBubble {
   textUntilMs?: number;
   emoteId?: number;
   emoteUntilMs?: number;
+  emoteStartedAtMs?: number;
 }
 
 export type RenderStoreView = WorldStateStore & {

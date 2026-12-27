@@ -172,7 +172,7 @@ export class HudController {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Active Quest';
+    title.textContent = 'Quests (T)';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'spark-close-btn';
@@ -200,6 +200,7 @@ export class HudController {
 
   handleEscapeKey(): void {
     if (!this.mounted) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
     let closedAny = false;
     for (const win of [this.statsWin.root, this.invWin.root, this.spellWin.root, this.questWinEl]) {
       if (!win.classList.contains('ro-hidden')) {

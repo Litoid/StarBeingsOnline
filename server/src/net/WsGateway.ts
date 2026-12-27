@@ -188,7 +188,10 @@ export class WsGateway {
     }
     if (opcode === C2S_OP.MOVE_TARGET) {
       const pkt = decodeC2SMoveTarget(data);
-      if (pkt !== null) this.players.setMoveTarget(slotIndex, pkt.tx, pkt.ty);
+      if (pkt !== null) {
+        const isSprinting = (pkt.clientSeq & 0x8000) !== 0;
+        this.players.setMoveTarget(slotIndex, pkt.tx, pkt.ty, isSprinting);
+      }
       return;
     }
     if (opcode === C2S_OP.USE_SKILL) {

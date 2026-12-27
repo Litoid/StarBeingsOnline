@@ -203,7 +203,7 @@ export class StatsWindow {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Character Stats (C)';
+    title.textContent = 'Character (C)';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'spark-close-btn';

@@ -1,0 +1,94 @@
+/* made by alienGraphs | client/src/ui/DesktopHud.css */
+
+/* ===== 2D OVERLAY CANVAS (ABOVE WEBGL2 SCENE, BELOW HUD) ===== */
+#overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.spark-hb-key:empty {
+  display: none;
+}
+
+/* ===== DESKTOP: HIDE MOBILE TOUCH CONTROLS ===== */
+body.mode-desktop .spark-joystick,
+body.mode-desktop .spark-attack-stick,
+body.mode-desktop .spark-hb-cancel {
+  display: none !important;
+}
+
+/* ===== DESKTOP: CENTERED HORIZONTAL RPG ACTION DOCK ===== */
+body.mode-desktop .spark-hotbar {
+  left: 50%;
+  right: auto;
+  bottom: 14px;
+  transform: translateX(-50%);
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(10, 14, 32, 0.86);
+  border: 1.5px solid rgba(121, 184, 255, 0.45);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+body.mode-desktop .spark-spell-wrap {
+  gap: 8px;
+}
+
+body.mode-desktop .spark-spell-col {
+  flex-direction: row;
+  gap: 8px;
+}
+
+body.mode-desktop .spark-action-row {
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(145, 175, 255, 0.28);
+}
+
+body.mode-desktop .spark-hb-slot {
+  width: 48px;
+  height: 48px;
+}
+
+body.mode-desktop .spark-hb-dash,
+body.mode-desktop .spark-hb-jump,
+body.mode-desktop .spark-hb-hp,
+body.mode-desktop .spark-hb-mp {
+  width: 44px;
+  height: 44px;
+}
+
+body.mode-desktop .spark-hb-slot:hover {
+  transform: translateY(-2px) scale(1.06);
+  border-color: #bfe8ff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 16px rgba(94, 214, 255, 0.55);
+}
+
+body.mode-desktop .spark-hb-key {
+  min-width: 18px;
+  height: 14px;
+  padding: 0 4px;
+  font-size: 8.5px;
+  line-height: 12px;
+  white-space: nowrap;
+  bottom: 0;
+  right: 50%;
+  transform: translateX(50%);
+}
+
+body.mode-desktop .spark-round-btn:hover {
+  transform: translateY(-1px) scale(1.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 12px rgba(121, 184, 255, 0.55);
+}
+
+body.mode-desktop .spark-toast {
+  bottom: 92px;
+}

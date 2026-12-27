@@ -5,13 +5,10 @@ import {
   ENTITY_ANIM_STATE,
   ENTITY_FLAG_BITS,
   ENTITY_KIND,
-  FIELD_SP_REGEN_PER_SEC,
   MAP_ID,
   MAX_ACTIVE_PLAYERS,
   MAX_INVENTORY_SLOTS,
   MOVE_TICKS_PER_TILE,
-  SAFE_ZONE_HP_REGEN_PER_SEC,
-  SAFE_ZONE_SP_REGEN_PER_SEC,
   SESSION_STATE,
   TOWN_SPAWN_TX,
   TOWN_SPAWN_TY,
@@ -31,10 +28,12 @@ import {
   copyInventoryPackedFromBuffer,
 } from './PlayerInventory.js';
 import { PlayerProgression } from './PlayerProgression.js';
+import { stepPlayerVitalsRegen } from './PlayerVitalsRegen.js';
 
 export const PLAYER_ENTITY_ID_BASE = 1;
 export const SKILL_SLOT_COUNT = 3;
 
+// ===== PLAYER STRUCTURE-OF-ARRAYS POOL =====
 export class PlayerPool {
   readonly capacity: number;
   readonly prog: PlayerProgression;
@@ -63,6 +62,7 @@ export class PlayerPool {
   readonly dirtyMask: Uint8Array;
   readonly dead: Uint8Array;
   readonly defending: Uint8Array;
+  readonly sprinting: Uint8Array;
   readonly deathTick: Uint32Array;
   readonly castSkillSlot: Uint8Array;
   readonly castSkillId: Uint8Array;
@@ -102,6 +102,7 @@ export class PlayerPool {
     this.dirtyMask = new Uint8Array(capacity);
     this.dead = new Uint8Array(capacity);
     this.defending = new Uint8Array(capacity);
+    this.sprinting = new Uint8Array(capacity);
     this.deathTick = new Uint32Array(capacity);
     this.castSkillSlot = new Uint8Array(capacity);
     this.castSkillId = new Uint8Array(capacity);
@@ -136,7 +137,7 @@ export class PlayerPool {
         this.sp[i] = BASE_PLAYER_MAX_SP; this.maxSp[i] = BASE_PLAYER_MAX_SP;
         this.level[i] = 1; this.exp[i] = 0;
         this.lastCombatTick[i] = 0; this.wakeGraceUntilTick[i] = 0;
-        this.dead[i] = 0; this.defending[i] = 0; this.deathTick[i] = 0;
+        this.dead[i] = 0; this.defending[i] = 0; this.sprinting[i] = 0; this.deathTick[i] = 0;
         this.castSkillSlot[i] = 0; this.castSkillId[i] = 0;
         this.castTargetEntityId[i] = 0; this.castTargetTx[i] = 0; this.castTargetTy[i] = 0;
         this.castCompleteTick[i] = 0; this.animUntilTick[i] = 0;
@@ -166,6 +167,7 @@ export class PlayerPool {
     this.wakeGraceUntilTick[slotIndex] = 0;
     this.dead[slotIndex] = 0;
     this.defending[slotIndex] = 0;
+    this.sprinting[slotIndex] = 0;
     this.deathTick[slotIndex] = 0;
     this.castCompleteTick[slotIndex] = 0;
     this.animUntilTick[slotIndex] = 0;
@@ -175,9 +177,7 @@ export class PlayerPool {
 
   nextNonce(): number {
     this.nonceSeq = (this.nonceSeq + 7919) >>> 0;
-    if (this.nonceSeq === 0) {
-      this.nonceSeq = 1;
-    }
+    if (this.nonceSeq === 0) this.nonceSeq = 1;
     return this.nonceSeq;
   }
 
@@ -209,10 +209,8 @@ export class PlayerPool {
     return idx;
   }
 
-  setMoveTarget(slotIndex: number, tx: number, ty: number): void {
-    if ((this.dead[slotIndex] ?? 0) === 1) {
-      return;
-    }
+  setMoveTarget(slotIndex: number, tx: number, ty: number, sprinting = false): void {
+    if ((this.dead[slotIndex] ?? 0) === 1) return;
     const clampedTx = clampTile(tx);
     const clampedTy = clampTile(ty);
     const cx = this.tx[slotIndex] ?? TOWN_SPAWN_TX;
@@ -223,6 +221,7 @@ export class PlayerPool {
     }
     this.targetTx[slotIndex] = clampedTx;
     this.targetTy[slotIndex] = clampedTy;
+    this.sprinting[slotIndex] = sprinting ? 1 : 0;
   }
 
   getSkillReadyTick(slotIndex: number, skillSlotId: number): number {
@@ -234,9 +233,7 @@ export class PlayerPool {
   }
 
   respawnPlayerAtTown(slotIndex: number, currentTick: number): void {
-    if (slotIndex < 0 || slotIndex >= this.capacity) {
-      return;
-    }
+    if (slotIndex < 0 || slotIndex >= this.capacity) return;
     this.hp[slotIndex] = this.maxHp[slotIndex] ?? BASE_PLAYER_MAX_HP;
     this.sp[slotIndex] = this.maxSp[slotIndex] ?? BASE_PLAYER_MAX_SP;
     this.tx[slotIndex] = TOWN_SPAWN_TX;
@@ -245,6 +242,7 @@ export class PlayerPool {
     this.targetTy[slotIndex] = TOWN_SPAWN_TY;
     this.dead[slotIndex] = 0;
     this.defending[slotIndex] = 0;
+    this.sprinting[slotIndex] = 0;
     this.deathTick[slotIndex] = 0;
     this.castCompleteTick[slotIndex] = 0;
     this.animUntilTick[slotIndex] = 0;
@@ -254,39 +252,7 @@ export class PlayerPool {
   }
 
   stepVitalsRegen(currentTick: number, onVitalsChanged: (slot: number) => void): void {
-    if ((currentTick % 10) !== 0) {
-      return;
-    }
-    for (let i = 0; i < this.capacity; i++) {
-      if (
-        (this.active[i] ?? 0) === 0 ||
-        (this.state[i] ?? 0) !== SESSION_STATE.ACTIVE ||
-        (this.dead[i] ?? 0) === 1
-      ) {
-        continue;
-      }
-      const inSafe = isSafeTileOnMap(this.prog.mapId[i] ?? MAP_ID.NEBULA_OUTPOST, this.tx[i] ?? 0, this.ty[i] ?? 0);
-      let changed = false;
-      if (inSafe) {
-        const curHp = this.hp[i] ?? 0;
-        const capHp = this.maxHp[i] ?? BASE_PLAYER_MAX_HP;
-        if (curHp < capHp) {
-          this.hp[i] = Math.min(capHp, curHp + SAFE_ZONE_HP_REGEN_PER_SEC);
-          changed = true;
-        }
-      }
-      const curSp = this.sp[i] ?? 0;
-      const capSp = this.maxSp[i] ?? BASE_PLAYER_MAX_SP;
-      const spGain = inSafe ? SAFE_ZONE_SP_REGEN_PER_SEC : FIELD_SP_REGEN_PER_SEC;
-      if (curSp < capSp) {
-        this.sp[i] = Math.min(capSp, curSp + spGain);
-        changed = true;
-      }
-      if (changed) {
-        this.dirtyMask[i] = 1;
-        onVitalsChanged(i);
-      }
-    }
+    stepPlayerVitalsRegen(this, currentTick, onVitalsChanged);
   }
 
   stepMovementAndRegen(
@@ -296,19 +262,11 @@ export class PlayerPool {
     onEnteredSafeZone?: (slot: number) => void,
   ): void {
     for (let i = 0; i < this.capacity; i++) {
-      if ((this.active[i] ?? 0) === 0 || (this.state[i] ?? 0) !== SESSION_STATE.ACTIVE) {
-        continue;
-      }
-      if ((this.dead[i] ?? 0) === 1) {
-        continue;
-      }
+      if ((this.active[i] ?? 0) === 0 || (this.state[i] ?? 0) !== SESSION_STATE.ACTIVE) continue;
+      if ((this.dead[i] ?? 0) === 1) continue;
 
       const animUntil = this.animUntilTick[i] ?? 0;
-      if (
-        animUntil > 0 &&
-        (this.castCompleteTick[i] ?? 0) === 0 &&
-        isTickReached(currentTick, animUntil)
-      ) {
+      if (animUntil > 0 && (this.castCompleteTick[i] ?? 0) === 0 && isTickReached(currentTick, animUntil)) {
         this.animUntilTick[i] = 0;
         if ((this.animState[i] ?? 0) !== ENTITY_ANIM_STATE.WALK) {
           this.animState[i] = ENTITY_ANIM_STATE.IDLE;
@@ -336,7 +294,7 @@ export class PlayerPool {
           this.ty[i] = ny;
           this.facing[i] = computeFacingDirection(cx, cy, nx, ny);
           this.animState[i] = ENTITY_ANIM_STATE.WALK;
-          this.moveCooldown[i] = MOVE_TICKS_PER_TILE - 1;
+          this.moveCooldown[i] = (this.sprinting[i] ?? 0) === 1 ? 0 : MOVE_TICKS_PER_TILE - 1;
           this.dirtyMask[i] = 1;
           markPersistenceDirty(i);
           if (!wasSafe && isSafeTileOnMap(mapId, nx, ny) && onEnteredSafeZone !== undefined) {
@@ -345,15 +303,14 @@ export class PlayerPool {
         }
       } else if ((this.animState[i] ?? 0) === ENTITY_ANIM_STATE.WALK) {
         this.animState[i] = ENTITY_ANIM_STATE.IDLE;
+        this.sprinting[i] = 0;
         this.dirtyMask[i] = 1;
+      } else if ((this.sprinting[i] ?? 0) === 1) {
+        this.sprinting[i] = 0;
       }
     }
 
-    if (onVitalsChanged !== undefined) {
-      this.stepVitalsRegen(currentTick, onVitalsChanged);
-    } else {
-      this.stepVitalsRegen(currentTick, () => {});
-    }
+    this.stepVitalsRegen(currentTick, onVitalsChanged ?? (() => {}));
   }
 
   addInventoryItem(slotIndex: number, itemId: number, qty: number, rarity: number = 0): number {
@@ -379,6 +336,7 @@ export class PlayerPool {
   fillEntityRecord(slotIndex: number, currentTick: number, out: EntityRecord): void {
     const px = this.tx[slotIndex] ?? 0;
     const py = this.ty[slotIndex] ?? 0;
+    const anim = this.animState[slotIndex] ?? 0;
     let flags = (this.facing[slotIndex] ?? 0) & ENTITY_FLAG_BITS.DIR_MASK;
     if (isSafeTileOnMap(this.prog.mapId[slotIndex] ?? MAP_ID.NEBULA_OUTPOST, px, py)) {
       flags |= ENTITY_FLAG_BITS.SAFE_ZONE;
@@ -387,13 +345,19 @@ export class PlayerPool {
     if (graceUntil > 0 && !isTickReached(currentTick, graceUntil)) {
       flags |= ENTITY_FLAG_BITS.WAKE_GRACE;
     }
+    if ((this.sprinting[slotIndex] ?? 0) === 1 && anim === ENTITY_ANIM_STATE.WALK) {
+      flags |= ENTITY_FLAG_BITS.SPRINTING;
+    }
+    if ((this.defending[slotIndex] ?? 0) === 1) {
+      flags |= ENTITY_FLAG_BITS.DEFENDING;
+    }
     out.entityId = this.entityId[slotIndex] ?? 0;
     out.kind = ENTITY_KIND.PLAYER;
     out.archetypeOrItemId = 1;
     out.tx = px;
     out.ty = py;
     out.facingAndFlags = flags;
-    out.animState = this.animState[slotIndex] ?? 0;
+    out.animState = anim;
     out.hpOrQty = this.hp[slotIndex] ?? 0;
     out.maxHpOrLockTicks = this.maxHp[slotIndex] ?? BASE_PLAYER_MAX_HP;
   }

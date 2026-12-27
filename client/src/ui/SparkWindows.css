@@ -143,7 +143,7 @@
 
 /* ===== EMOTE WHEEL & SETTINGS ===== */
 .spark-emote-pop {
-  position: fixed; top: 126px; left: max(12px, env(safe-area-inset-left)); width: 256px;
+  position: fixed; top: 152px; left: max(12px, env(safe-area-inset-left)); width: 256px;
   padding: 10px; border-radius: 14px; background: rgba(13, 15, 36, 0.96);
   border: 1.5px solid #4dd8ff; pointer-events: auto; z-index: 45;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
