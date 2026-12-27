@@ -1,11 +1,12 @@
 // made by alienGraphs | client/src/audio/SoundEngine.ts
-// Real HTMLAudio BGM player (/assets/bgm_town.mp3, /assets/bgm_field.mp3) + filtered layered WebAudio SFX
+// Real HTMLAudio BGM player (wired when bgm URLs are configured) + filtered layered WebAudio SFX
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
+  private bgmUrls: { town: string; field: string } = { town: '', field: '' };
   private bgmTrackKey: 'town' | 'field' | '' = '';
   private muted = false;
   private volume = 0.55;
@@ -27,6 +28,12 @@ export class SoundEngine {
       window.addEventListener('pointerdown', unlockHandler, { passive: true });
       window.addEventListener('keydown', unlockHandler, { passive: true });
     }
+  }
+
+  setBgmUrls(townUrl: string, fieldUrl: string): void {
+    this.bgmUrls = { town: townUrl, field: fieldUrl };
+    this.bgmTrackKey = '';
+    this.syncBgmTrack();
   }
 
   unlock(): void {
@@ -93,9 +100,15 @@ export class SoundEngine {
   private syncBgmTrack(): void {
     if (typeof Audio === 'undefined') return;
     const nextKey = this.inSafeZone ? 'town' : 'field';
+    const src = nextKey === 'town' ? this.bgmUrls.town : this.bgmUrls.field;
+    if (!src) {
+      if (this.bgmAudio) { this.bgmAudio.pause(); this.bgmAudio = null; }
+      this.bgmTrackKey = '';
+      return;
+    }
     if (this.bgmTrackKey === nextKey && this.bgmAudio) {
       if (!this.muted && this.bgmAudio.paused) {
-        void this.bgmAudio.play().catch(() => { /* ignore until file exists */ });
+        void this.bgmAudio.play().catch(() => { /* autoplay gate */ });
       }
       return;
     }
@@ -104,14 +117,13 @@ export class SoundEngine {
       this.bgmAudio.pause();
       this.bgmAudio = null;
     }
-    const src = nextKey === 'town' ? '/assets/bgm_town.mp3' : '/assets/bgm_field.mp3';
     const el = new Audio(src);
     el.loop = true;
     el.preload = 'none';
     el.volume = this.muted ? 0 : this.volume * 0.42;
     this.bgmAudio = el;
     if (!this.muted) {
-      void el.play().catch(() => { /* silent if track not yet uploaded */ });
+      void el.play().catch(() => { /* autoplay gate */ });
     }
   }
 
