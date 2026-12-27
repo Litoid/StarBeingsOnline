@@ -2,8 +2,10 @@
 
 // ===== CALLBACK CONTRACT =====
 export interface WasdCallbacks {
-  onMoveVector: (dx: number, dy: number) => void;
+  onMoveVector: (dx: number, dy: number, sprinting: boolean) => void;
   onWarpDash: () => void;
+  onJump?: () => void;
+  onSetDefend?: (active: boolean) => void;
   onSpellSlot: (slotIndex: number) => void;
   onUseHpPotion: () => void;
   onUseMpPotion: () => void;
@@ -11,15 +13,43 @@ export interface WasdCallbacks {
   onToggleBag: () => void;
   onToggleStats: () => void;
   onToggleSpellbook: () => void;
+  onToggleEmotes?: () => void;
+  onToggleQuests?: () => void;
   onEscape: () => void;
 }
 
-// ===== WASD & ACTION KEY CONTROLLER =====
+const MOVE_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+]);
+const DOUBLE_TAP_RUN_MS = 280;
+const TOGGLE_DEBOUNCE_MS = 75;
+
+function resolveKeyCode(ev: KeyboardEvent): string {
+  if (ev.code && ev.code.length > 0) return ev.code;
+  const k = ev.key;
+  if (!k) return '';
+  if (k.length === 1) {
+    if (k === ' ') return 'Space';
+    const up = k.toUpperCase();
+    if (up >= 'A' && up <= 'Z') return `Key${up}`;
+    if (k >= '0' && k <= '9') return `Digit${k}`;
+  }
+  if (k === 'Control') return 'ControlLeft';
+  if (k === 'Shift') return 'ShiftLeft';
+  return k;
+}
+
+// ===== WASD, DOUBLE-TAP RUN, CTRL SHIELD & WINDOW SHORTCUTS =====
 export class WasdController {
   private readonly callbacks: WasdCallbacks;
   private readonly pressed = new Set<string>();
+  private readonly lastTapMs = new Map<string, number>();
+  private readonly lastToggleMs = new Map<string, number>();
   private joyDx = 0;
   private joyDy = 0;
+  private kbRunning = false;
+  private guarding = false;
   private moveTimer = 0;
   private boundDown: ((ev: KeyboardEvent) => void) | null = null;
   private boundUp: ((ev: KeyboardEvent) => void) | null = null;
@@ -32,6 +62,25 @@ export class WasdController {
   setJoystickVector(dx: number, dy: number): void {
     this.joyDx = Math.max(-1, Math.min(1, dx));
     this.joyDy = Math.max(-1, Math.min(1, dy));
+  }
+
+  isRunning(): boolean {
+    return this.kbRunning;
+  }
+
+  private hasAnyMoveKey(): boolean {
+    for (const k of MOVE_KEYS) {
+      if (this.pressed.has(k)) return true;
+    }
+    return false;
+  }
+
+  private canToggle(code: string): boolean {
+    const now = performance.now();
+    const prev = this.lastToggleMs.get(code) ?? -9999;
+    if (now - prev < TOGGLE_DEBOUNCE_MS) return false;
+    this.lastToggleMs.set(code, now);
+    return true;
   }
 
   getMoveVector(): { dx: number; dy: number } {
@@ -50,24 +99,65 @@ export class WasdController {
   }
 
   attach(): void {
-    if (this.boundDown) {
-      return;
-    }
+    if (this.boundDown) return;
+
     this.boundDown = (ev: KeyboardEvent): void => {
+      const code = resolveKeyCode(ev);
+      if (!code) return;
       const target = ev.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      const inInput = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+      if (inInput) {
+        if (code === 'Escape' && this.canToggle(code)) this.callbacks.onEscape();
         return;
       }
-      const code = ev.code;
+
+      const wasDown = this.pressed.has(code);
       this.pressed.add(code);
 
-      if (ev.repeat) {
+      if (ev.repeat || wasDown) return;
+
+      // Double-tap any movement key within 280ms to sprint until all movement keys are released
+      if (MOVE_KEYS.has(code)) {
+        const now = performance.now();
+        const prev = this.lastTapMs.get(code) ?? 0;
+        if (now - prev <= DOUBLE_TAP_RUN_MS) {
+          this.kbRunning = true;
+          this.lastTapMs.set(code, 0);
+        } else {
+          this.lastTapMs.set(code, now);
+        }
         return;
       }
+
+      // Hold Control = Shield Guard (replaces V)
+      if (code === 'ControlLeft' || code === 'ControlRight') {
+        ev.preventDefault();
+        if (!this.guarding) {
+          this.guarding = true;
+          this.callbacks.onSetDefend?.(true);
+        }
+        return;
+      }
+
       if (code === 'ShiftLeft' || code === 'ShiftRight') {
         ev.preventDefault();
         this.callbacks.onWarpDash();
-      } else if (code === 'Digit1') {
+        return;
+      }
+      if (code === 'Space') {
+        ev.preventDefault();
+        this.callbacks.onJump?.();
+        return;
+      }
+      if (code === 'Escape') {
+        ev.preventDefault();
+        if (this.canToggle(code)) this.callbacks.onEscape();
+        return;
+      }
+
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+
+      if (code === 'Digit1') {
         this.callbacks.onSpellSlot(0);
       } else if (code === 'Digit2') {
         this.callbacks.onSpellSlot(1);
@@ -81,26 +171,43 @@ export class WasdController {
         this.callbacks.onUseMpPotion();
       } else if (code === 'KeyF') {
         this.callbacks.onInteract();
-      } else if (code === 'Tab' || code === 'KeyI') {
+      } else if (code === 'Tab' || code === 'KeyB' || code === 'KeyI') {
         ev.preventDefault();
-        this.callbacks.onToggleBag();
+        if (this.canToggle('Bag')) this.callbacks.onToggleBag();
       } else if (code === 'KeyC') {
-        this.callbacks.onToggleStats();
+        if (this.canToggle(code)) this.callbacks.onToggleStats();
       } else if (code === 'KeyK') {
-        this.callbacks.onToggleSpellbook();
-      } else if (code === 'Escape') {
-        this.callbacks.onEscape();
+        if (this.canToggle(code)) this.callbacks.onToggleSpellbook();
+      } else if (code === 'KeyL') {
+        if (this.canToggle(code)) this.callbacks.onToggleEmotes?.();
+      } else if (code === 'KeyT') {
+        if (this.canToggle(code)) this.callbacks.onToggleQuests?.();
       }
     };
 
     this.boundUp = (ev: KeyboardEvent): void => {
-      this.pressed.delete(ev.code);
+      const code = resolveKeyCode(ev);
+      this.pressed.delete(code);
+      if (MOVE_KEYS.has(code) && !this.hasAnyMoveKey()) {
+        this.kbRunning = false;
+      }
+      if ((code === 'ControlLeft' || code === 'ControlRight') && this.guarding) {
+        if (!this.pressed.has('ControlLeft') && !this.pressed.has('ControlRight')) {
+          this.guarding = false;
+          this.callbacks.onSetDefend?.(false);
+        }
+      }
     };
 
     this.boundBlur = (): void => {
       this.pressed.clear();
+      this.kbRunning = false;
       this.joyDx = 0;
       this.joyDy = 0;
+      if (this.guarding) {
+        this.guarding = false;
+        this.callbacks.onSetDefend?.(false);
+      }
     };
 
     window.addEventListener('keydown', this.boundDown);
@@ -110,28 +217,19 @@ export class WasdController {
     this.moveTimer = window.setInterval(() => {
       const vec = this.getMoveVector();
       if (Math.hypot(vec.dx, vec.dy) > 0.15) {
-        this.callbacks.onMoveVector(vec.dx, vec.dy);
+        this.callbacks.onMoveVector(vec.dx, vec.dy, this.kbRunning);
       }
     }, 100);
   }
 
   detach(): void {
-    if (this.boundDown) {
-      window.removeEventListener('keydown', this.boundDown);
-      this.boundDown = null;
-    }
-    if (this.boundUp) {
-      window.removeEventListener('keyup', this.boundUp);
-      this.boundUp = null;
-    }
-    if (this.boundBlur) {
-      window.removeEventListener('blur', this.boundBlur);
-      this.boundBlur = null;
-    }
-    if (this.moveTimer !== 0) {
-      window.clearInterval(this.moveTimer);
-      this.moveTimer = 0;
-    }
+    if (this.boundDown) { window.removeEventListener('keydown', this.boundDown); this.boundDown = null; }
+    if (this.boundUp) { window.removeEventListener('keyup', this.boundUp); this.boundUp = null; }
+    if (this.boundBlur) { window.removeEventListener('blur', this.boundBlur); this.boundBlur = null; }
+    if (this.moveTimer !== 0) { window.clearInterval(this.moveTimer); this.moveTimer = 0; }
     this.pressed.clear();
+    this.lastToggleMs.clear();
+    this.kbRunning = false;
+    this.guarding = false;
   }
 }

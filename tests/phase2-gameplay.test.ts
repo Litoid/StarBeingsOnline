@@ -73,10 +73,10 @@ describe('Phase 2 Gameplay, Protocol & Sprite Direction Tests', () => {
     monsters.homeTy[0] = 90;
     monsters.hp[0] = 200;
     monsters.maxHp[0] = 200;
-    monsters.tx[1] = 90;
-    monsters.ty[1] = 91;
-    monsters.homeTx[1] = 90;
-    monsters.homeTy[1] = 91;
+    monsters.tx[1] = 96;
+    monsters.ty[1] = 96;
+    monsters.homeTx[1] = 96;
+    monsters.homeTy[1] = 96;
     monsters.hp[1] = 200;
     monsters.maxHp[1] = 200;
 
@@ -148,7 +148,9 @@ describe('Phase 2 Gameplay, Protocol & Sprite Direction Tests', () => {
     };
 
     const baseDamage = SKILL_SLOTS[0].power;
-    const expectedCritDamage = Math.floor((baseDamage * CRIT_MULTIPLIER_NUM) / CRIT_MULTIPLIER_DEN);
+    const expectedCritDamage = Math.max(2, Math.round(baseDamage * 1.45));
+    const minNormal = Math.max(1, Math.round(baseDamage * 0.78) - 8);
+    const maxNormal = Math.max(minNormal, Math.round(baseDamage * 1.22));
     const spBefore = players.sp[slot]!;
     assert.equal(combat.executeSkill(slot, 0, 1, mId, 91, 90, 100, cb), true);
     assert.equal(players.sp[slot], spBefore - SKILL_SLOTS[0].spCost);
@@ -168,7 +170,7 @@ describe('Phase 2 Gameplay, Protocol & Sprite Direction Tests', () => {
         assert.equal(dmg, expectedCritDamage);
         critCount += 1;
       } else {
-        assert.equal(dmg, baseDamage);
+        assert.ok(dmg >= minNormal && dmg <= maxNormal, `normal dmg ${dmg} out of RO range [${minNormal}, ${maxNormal}]`);
         normalCount += 1;
       }
     }

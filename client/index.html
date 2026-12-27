@@ -9,13 +9,15 @@
     />
     <title>StarBeings Online</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9' r='6' fill='%23ff88aa' stroke='%232b3a55' stroke-width='1.5'/%3E%3Ccircle cx='6' cy='8' r='1' fill='%232b3a55'/%3E%3Ccircle cx='10' cy='8' r='1' fill='%232b3a55'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./ui/SparkWindows.css?v=p8v1" />
-    <link rel="stylesheet" href="./ui/StarTheme.css?v=p8v1" />
+    <link rel="stylesheet" href="./ui/SparkWindows.css?v=p9v4" />
+    <link rel="stylesheet" href="./ui/StarTheme.css?v=p9v4" />
+    <link rel="stylesheet" href="./ui/DesktopHud.css?v=p9v4" />
     <script type="importmap">
       {
         "imports": {
-          "@rpg/shared": "./vendor/@rpg/shared/index.js?v=p8v1",
-          "@rpg/ghost": "./vendor/@rpg/ghost/index.js?v=p8v1"
+          "@rpg/shared": "./vendor/@rpg/shared/index.js?v=p9v4",
+          "@rpg/ghost": "./vendor/@rpg/ghost/index.js?v=p9v4",
+          "three": "./vendor/three/three.module.min.js?v=p9v4"
         }
       }
     </script>
@@ -23,6 +25,7 @@
   <body>
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
+      <canvas id="overlay-canvas"></canvas>
       <div id="hud-layer"></div>
       <div id="boot-fallback" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#9fb2e8;font:600 13px system-ui,sans-serif;pointer-events:none;z-index:5;">
         Loading StarBeings Online...
@@ -37,6 +40,6 @@
         }
       });
     </script>
-    <script type="module" src="./main.js?v=p8v1"></script>
+    <script type="module" src="./main.js?v=p9v4"></script>
   </body>
 </html>

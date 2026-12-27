@@ -52,7 +52,7 @@ export function seedQaLoopbackWorld(
       maxHpOrLockTicks: 228,
       archetypeOrItemId: 0,
       animState: ENTITY_ANIM_STATE.IDLE,
-      facingAndFlags: 0,
+      facingAndFlags: 3,
     },
     {
       entityId: 2001,
@@ -85,7 +85,7 @@ export function seedQaLoopbackWorld(
       maxHpOrLockTicks: 60,
       archetypeOrItemId: MONSTER_ARCHETYPE.PORING,
       animState: ENTITY_ANIM_STATE.WALK,
-      facingAndFlags: 0,
+      facingAndFlags: 3,
     },
     {
       entityId: 2004,
@@ -118,7 +118,7 @@ export function seedQaLoopbackWorld(
       maxHpOrLockTicks: 100,
       archetypeOrItemId: NPC_KIND.HEALER,
       animState: ENTITY_ANIM_STATE.IDLE,
-      facingAndFlags: 0,
+      facingAndFlags: 3,
     },
   ]);
 
@@ -131,6 +131,5 @@ export function seedQaLoopbackWorld(
   hud.setPlayerName('Drifter_QA');
   hud.setSessionState(SESSION_STATE.ACTIVE);
   hud.appendLog('[QA] Local loopback world active (?qa=1)');
-  scene.proj.camX = 60;
-  scene.proj.camY = 96;
+  scene.snapCamera(60, 96);
 }

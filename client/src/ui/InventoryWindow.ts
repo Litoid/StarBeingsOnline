@@ -21,6 +21,7 @@ export class InventoryWindow {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
   private readonly onUseItem: (invSlot: number, action: number) => void;
+  private readonly onClose?: () => void;
   private art: SparkArtProvider = {};
 
   private goldEl!: HTMLSpanElement;
@@ -33,9 +34,10 @@ export class InventoryWindow {
   private dropBtn!: HTMLButtonElement;
   private selectedBagSlot = -1;
 
-  constructor(store: WorldStateStore, onUseItem: (invSlot: number, action: number) => void) {
+  constructor(store: WorldStateStore, onUseItem: (invSlot: number, action: number) => void, onClose?: () => void) {
     this.store = store;
     this.onUseItem = onUseItem;
+    this.onClose = onClose;
     this.root = document.createElement('div');
     this.root.id = 'ro-inventory-win';
     this.root.className = 'spark-win spark-win-inv ro-hidden';
@@ -58,6 +60,7 @@ export class InventoryWindow {
 
   close(): void {
     this.root.classList.add('ro-hidden');
+    this.onClose?.();
   }
 
   private computeRenderSig(): string {
@@ -224,7 +227,7 @@ export class InventoryWindow {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Inventory (I)';
+    title.textContent = 'Bag (B)';
     const meta = document.createElement('div');
     meta.className = 'spark-hdr-meta';
     this.goldEl = document.createElement('span');

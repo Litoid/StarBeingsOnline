@@ -188,8 +188,39 @@ export class SoundEngine {
     src.stop(now + durationSec + 0.02);
   }
 
+  private stepAlt = false;
+
+  playFootstep(isRun = false): void {
+    this.stepAlt = !this.stepAlt;
+    const baseHz = this.stepAlt ? 118 : 136;
+    const thudVol = isRun ? 0.042 : 0.026;
+    const brushVol = isRun ? 0.018 : 0.01;
+    // Soft heel thud (low-passed, very short, organic left/right pitch alternation)
+    this.playFilteredTone(baseHz, 68, isRun ? 0.036 : 0.026, 'sine', thudVol, 320);
+    // Subtle ground brush
+    this.playNoiseBurst(isRun ? 0.028 : 0.018, 'bandpass', 920, 640, brushVol);
+  }
+
   playStep(): void {
-    this.playNoiseBurst(0.045, 'bandpass', 420, 220, 0.045);
+    this.playFootstep(false);
+  }
+
+  playJump(): void {
+    this.playFilteredTone(185, 340, 0.09, 'sine', 0.055, 900);
+    this.playNoiseBurst(0.05, 'bandpass', 600, 1100, 0.025);
+  }
+
+  playLand(): void {
+    this.playFilteredTone(125, 58, 0.05, 'sine', 0.048, 360);
+    this.playNoiseBurst(0.04, 'lowpass', 480, 160, 0.022);
+  }
+
+  playShieldGuard(): void {
+    this.playFilteredTone(420, 560, 0.08, 'triangle', 0.05, 1600);
+  }
+
+  playEmotePop(): void {
+    this.playFilteredTone(660, 990, 0.09, 'sine', 0.045, 2600);
   }
 
   playCastStart(skillId: number): void {

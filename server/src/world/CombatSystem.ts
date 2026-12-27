@@ -3,8 +3,6 @@ import {
   COMBAT_EVENT_FLAG_BITS,
   CRIT_CHANCE_PERCENT,
   ENTITY_ANIM_STATE,
-  ITEM_ID,
-  ITEM_RARITY,
   MAP_ID,
   MONSTER_ARCHETYPE,
   SKILL_CAST_TICKS,
@@ -20,6 +18,7 @@ import {
   isSkillReady,
   nextReadyTick,
 } from '@rpg/shared';
+import { getMonsterCombatStats, rollMonsterDamage, rollMonsterDrop } from './CombatDamageMath.js';
 import type { DropPool } from './DropPool.js';
 import type { MonsterPool } from './MonsterPool.js';
 import type { PlayerPool } from './PlayerPool.js';
@@ -27,37 +26,17 @@ import { BASIC_ATTACK_COOLDOWN_TICKS } from './PlayerProgression.js';
 
 export interface CombatCallbacks {
   emitSkillResult(
-    casterSlot: number,
-    status: number,
-    slotId: number,
-    skillId: number,
-    casterId: number,
-    targetId: number,
-    tx: number,
-    ty: number,
-    readyAtTick: number,
+    casterSlot: number, status: number, slotId: number, skillId: number,
+    casterId: number, targetId: number, tx: number, ty: number, readyAtTick: number,
   ): void;
   emitCombatEvent(
-    srcId: number,
-    dstId: number,
-    skillId: number,
-    hpDelta: number,
-    newHp: number,
-    flags: number,
+    srcId: number, dstId: number, skillId: number, hpDelta: number, newHp: number, flags: number,
   ): void;
   onRareDropSpawned(itemId: number, tx: number, ty: number): void;
   markPlayerDirty(slotIndex: number): void;
   onTelegraph?(
-    mapId: number,
-    shape: number,
-    color: number,
-    srcTx: number,
-    srcTy: number,
-    dstTx: number,
-    dstTy: number,
-    radius: number,
-    durationTicks: number,
-    casterId: number,
+    mapId: number, shape: number, color: number, srcTx: number, srcTy: number,
+    dstTx: number, dstTy: number, radius: number, durationTicks: number, casterId: number,
   ): void;
   onProgressionChanged?(slotIndex: number): void;
 }
@@ -71,32 +50,7 @@ export interface SkillValidationResult {
   readonly readyAtTick: number;
 }
 
-interface MonsterCombatStats {
-  readonly vitDef: number;
-  readonly flee: number;
-  readonly luckyPct: number;
-}
-
-function getMonsterCombatStats(arch: number): MonsterCombatStats {
-  if (arch === MONSTER_ARCHETYPE.VOID_WEAVER) return { vitDef: 10, flee: 26, luckyPct: 5 };
-  if (arch === MONSTER_ARCHETYPE.HIVE_POD) return { vitDef: 8, flee: 6, luckyPct: 1 };
-  if (arch === MONSTER_ARCHETYPE.GUNNER) return { vitDef: 4, flee: 22, luckyPct: 4 };
-  if (arch === MONSTER_ARCHETYPE.CRAWLER) return { vitDef: 5, flee: 18, luckyPct: 3 };
-  return { vitDef: 2, flee: 12, luckyPct: 2 };
-}
-
-const GEAR_DROPS: readonly number[] = [
-  ITEM_ID.NOVICE_KNIFE,
-  ITEM_ID.APPRENTICE_STAFF,
-  ITEM_ID.STARWOOD_STAFF,
-  ITEM_ID.HUNTER_BOW,
-  ITEM_ID.COTTON_SHIRT,
-  ITEM_ID.ASTRAL_COAT,
-  ITEM_ID.RUNE_CIRCLET,
-  ITEM_ID.COMET_HAT,
-  ITEM_ID.STAR_RING,
-];
-
+// ===== AUTHORITATIVE COMBAT SYSTEM =====
 export class CombatSystem {
   private readonly players: PlayerPool;
   private readonly monsters: MonsterPool;
@@ -132,46 +86,27 @@ export class CombatSystem {
     const spell = getSpellById(skillId);
     if (spell !== undefined) {
       return {
-        skillId: spell.spellId,
-        targetMode: spell.targetMode,
-        rangeTiles: spell.rangeTiles,
-        aoeRadiusTiles: spell.aoeRadiusTiles,
-        cooldownTicks: spell.cooldownTicks,
-        spCost: spell.spCost,
-        power: spell.basePower,
-        offensive: spell.offensive,
-        element: spell.element,
-        shape: spell.shape,
-        isSpellbook: true,
+        skillId: spell.spellId, targetMode: spell.targetMode, rangeTiles: spell.rangeTiles,
+        aoeRadiusTiles: spell.aoeRadiusTiles, cooldownTicks: spell.cooldownTicks,
+        spCost: spell.spCost, power: spell.basePower, offensive: spell.offensive,
+        element: spell.element, shape: spell.shape, isSpellbook: true,
       };
     }
     const slotSpec = getSkillBySlot(slotId);
     if (slotSpec !== undefined && slotSpec.skillId === skillId) {
       return {
-        skillId: slotSpec.skillId,
-        targetMode: slotSpec.targetMode,
-        rangeTiles: slotSpec.rangeTiles,
-        aoeRadiusTiles: slotSpec.aoeRadiusTiles,
-        cooldownTicks: slotSpec.cooldownTicks,
-        spCost: slotSpec.spCost,
-        power: slotSpec.power,
-        offensive: slotSpec.offensive,
-        element: 0,
-        shape: 0,
-        isSpellbook: false,
+        skillId: slotSpec.skillId, targetMode: slotSpec.targetMode, rangeTiles: slotSpec.rangeTiles,
+        aoeRadiusTiles: slotSpec.aoeRadiusTiles, cooldownTicks: slotSpec.cooldownTicks,
+        spCost: slotSpec.spCost, power: slotSpec.power, offensive: slotSpec.offensive,
+        element: 0, shape: 0, isSpellbook: false,
       };
     }
     return undefined;
   }
 
   validateSkillCast(
-    casterSlot: number,
-    slotId: number,
-    skillId: number,
-    targetEntityId: number,
-    targetTx: number,
-    targetTy: number,
-    currentTick: number,
+    casterSlot: number, slotId: number, skillId: number, targetEntityId: number,
+    targetTx: number, targetTy: number, currentTick: number,
   ): SkillValidationResult {
     const casterEntityId = this.players.entityId[casterSlot] ?? 0;
     const cx = this.players.tx[casterSlot] ?? 0;
@@ -183,7 +118,6 @@ export class CombatSystem {
       return { status: SKILL_RESULT_STATUS.INVALID_TARGET, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: 0 };
     }
 
-    // Hard global cast-time lock: prevents spamming overlapping spells mid-cast
     const castLockAt = this.castLockUntilTick[casterSlot] ?? 0;
     if (!isSkillReady(currentTick, castLockAt)) {
       return { status: SKILL_RESULT_STATUS.COOLDOWN, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: castLockAt };
@@ -194,19 +128,16 @@ export class CombatSystem {
       return { status: SKILL_RESULT_STATUS.COOLDOWN, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: readyAt };
     }
 
-    const curSp = this.players.sp[casterSlot] ?? 0;
-    if (curSp < spec.spCost) {
+    if ((this.players.sp[casterSlot] ?? 0) < spec.spCost) {
       return { status: SKILL_RESULT_STATUS.INSUFFICIENT_SP, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: readyAt };
     }
 
     if (spec.targetMode === SKILL_TARGET_MODE.SELF && spec.offensive === 0) {
       return { status: SKILL_RESULT_STATUS.OK, casterEntityId, targetEntityId: casterEntityId, tx: cx, ty: cy, readyAtTick: nextReadyTick(currentTick, spec.cooldownTicks) };
     }
-
     if (spec.offensive === 1 && isSafeTileOnMap(mapId, cx, cy)) {
       return { status: SKILL_RESULT_STATUS.SAFE_ZONE_BLOCKED, casterEntityId, targetEntityId, tx: targetTx, ty: targetTy, readyAtTick: readyAt };
     }
-
     if (spec.targetMode === SKILL_TARGET_MODE.SELF) {
       return { status: SKILL_RESULT_STATUS.OK, casterEntityId, targetEntityId: casterEntityId, tx: cx, ty: cy, readyAtTick: nextReadyTick(currentTick, spec.cooldownTicks) };
     }
@@ -238,8 +169,7 @@ export class CombatSystem {
 
   executeBasicAttack(casterSlot: number, targetEntityId: number, currentTick: number, cb: CombatCallbacks): boolean {
     if ((this.players.dead[casterSlot] ?? 0) === 1) return false;
-    const readyAt = this.players.prog.basicAttackReadyTick[casterSlot] ?? 0;
-    if (!isSkillReady(currentTick, readyAt)) return false;
+    if (!isSkillReady(currentTick, this.players.prog.basicAttackReadyTick[casterSlot] ?? 0)) return false;
     const mapId = this.players.prog.mapId[casterSlot] ?? MAP_ID.NEBULA_OUTPOST;
     const cx = this.players.tx[casterSlot] ?? 0;
     const cy = this.players.ty[casterSlot] ?? 0;
@@ -251,8 +181,7 @@ export class CombatSystem {
     const my = this.monsters.ty[mIdx] ?? 0;
     if (isSafeTileOnMap(mapId, mx, my)) return false;
 
-    const weaponId = this.players.prog.getEquippedWeapon(casterSlot);
-    const maxRange = isRangedWeaponItem(weaponId) ? 8 : 2;
+    const maxRange = isRangedWeaponItem(this.players.prog.getEquippedWeapon(casterSlot)) ? 8 : 2;
     if (chebyshevDistance(cx, cy, mx, my) > maxRange) return false;
 
     this.players.prog.basicAttackReadyTick[casterSlot] = nextReadyTick(currentTick, BASIC_ATTACK_COOLDOWN_TICKS);
@@ -267,15 +196,8 @@ export class CombatSystem {
   }
 
   executeSkill(
-    casterSlot: number,
-    slotId: number,
-    skillId: number,
-    targetEntityId: number,
-    targetTx: number,
-    targetTy: number,
-    currentTick: number,
-    cb: CombatCallbacks,
-    emitResult: boolean = true,
+    casterSlot: number, slotId: number, skillId: number, targetEntityId: number,
+    targetTx: number, targetTy: number, currentTick: number, cb: CombatCallbacks, emitResult: boolean = true,
   ): boolean {
     const check = this.validateSkillCast(casterSlot, slotId, skillId, targetEntityId, targetTx, targetTy, currentTick);
     if (check.status !== SKILL_RESULT_STATUS.OK) {
@@ -288,8 +210,7 @@ export class CombatSystem {
     const spec = this.resolveSkillSpec(slotId, skillId);
     if (spec === undefined) return false;
     const mapId = this.players.prog.mapId[casterSlot] ?? MAP_ID.NEBULA_OUTPOST;
-    const curSp = this.players.sp[casterSlot] ?? 0;
-    this.players.sp[casterSlot] = curSp - spec.spCost;
+    this.players.sp[casterSlot] = (this.players.sp[casterSlot] ?? 0) - spec.spCost;
     this.castLockUntilTick[casterSlot] = nextReadyTick(currentTick, SKILL_CAST_TICKS);
     this.players.setSkillReadyTick(casterSlot, slotId % 3, check.readyAtTick);
     this.players.animState[casterSlot] = ENTITY_ANIM_STATE.CAST;
@@ -305,7 +226,8 @@ export class CombatSystem {
     const derived = this.players.prog.getDerivedStats(casterSlot);
     const spellDef = getSpellById(skillId);
     const scaledPower =
-      !spec.isSpellbook && skillId === 1 && (this.players.level[casterSlot] ?? 1) === 1 && (this.players.prog.int[casterSlot] ?? 1) === 1 && this.players.prog.getEquippedWeapon(casterSlot) === 0
+      !spec.isSpellbook && skillId === 1 && (this.players.level[casterSlot] ?? 1) === 1 &&
+      (this.players.prog.int[casterSlot] ?? 1) === 1 && this.players.prog.getEquippedWeapon(casterSlot) === 0
         ? spec.power
         : Math.round(spec.power + (spellLv - 1) * (spellDef?.powerPerLevel ?? 10) + Math.max(0, derived.matk - 16));
     const critPct = spec.isSpellbook ? derived.critPct : CRIT_CHANCE_PERCENT;
@@ -316,20 +238,16 @@ export class CombatSystem {
 
     if (spec.targetMode === SKILL_TARGET_MODE.SELF && spec.offensive === 0) {
       const curHp = this.players.hp[casterSlot] ?? 0;
-      const maxHp = this.players.maxHp[casterSlot] ?? 200;
-      const nextHp = Math.min(maxHp, curHp + scaledPower);
+      const nextHp = Math.min(this.players.maxHp[casterSlot] ?? 200, curHp + scaledPower);
       this.players.hp[casterSlot] = nextHp;
       cb.emitCombatEvent(check.casterEntityId, check.casterEntityId, skillId, nextHp - curHp, nextHp, 0);
       return true;
     }
 
     this.players.lastCombatTick[casterSlot] = currentTick >>> 0;
-
     if (spec.targetMode === SKILL_TARGET_MODE.ENTITY) {
       const mIdx = this.monsters.findIndexByEntityId(targetEntityId);
-      if (mIdx >= 0) {
-        this.applyDamageToMonster(casterSlot, check.casterEntityId, mIdx, skillId, scaledPower, critPct, currentTick, cb);
-      }
+      if (mIdx >= 0) this.applyDamageToMonster(casterSlot, check.casterEntityId, mIdx, skillId, scaledPower, critPct, currentTick, cb);
       return true;
     }
 
@@ -349,14 +267,8 @@ export class CombatSystem {
   }
 
   private applyDamageToMonster(
-    casterSlot: number,
-    casterEntityId: number,
-    mIdx: number,
-    skillId: number,
-    baseDamage: number,
-    critPct: number,
-    currentTick: number,
-    cb: CombatCallbacks,
+    casterSlot: number, casterEntityId: number, mIdx: number, skillId: number,
+    baseDamage: number, critPct: number, currentTick: number, cb: CombatCallbacks,
   ): void {
     const prevHp = this.monsters.hp[mIdx] ?? 0;
     const monsterEntityId = this.monsters.entityId[mIdx] ?? 0;
@@ -367,77 +279,41 @@ export class CombatSystem {
     const mStats = getMonsterCombatStats(arch);
     const derived = this.players.prog.getDerivedStats(casterSlot);
 
-    // RO Combat Math: Critical ignores DEF/VIT, Flee, and Lucky Dodge
     const isCrit = this.rollCrit(Math.max(5, critPct));
     if (!isCrit && skillId === 0) {
       if ((this.nextRand() % 100) < mStats.luckyPct) {
         this.monsters.setAggro(mIdx, casterSlot);
-        cb.emitCombatEvent(
-          casterEntityId,
-          monsterEntityId,
-          skillId,
-          0,
-          prevHp,
-          COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.LUCKY_DODGE,
-        );
+        cb.emitCombatEvent(casterEntityId, monsterEntityId, skillId, 0, prevHp, COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.LUCKY_DODGE);
         return;
       }
       const hitChance = Math.max(30, Math.min(96, 84 + derived.hit - mStats.flee));
       if ((this.nextRand() % 100) >= hitChance) {
         this.monsters.setAggro(mIdx, casterSlot);
-        cb.emitCombatEvent(
-          casterEntityId,
-          monsterEntityId,
-          skillId,
-          0,
-          prevHp,
-          COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.MISS,
-        );
+        cb.emitCombatEvent(casterEntityId, monsterEntityId, skillId, 0, prevHp, COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.MISS);
         return;
       }
     }
 
-    let damage: number;
-    if (isCrit) {
-      damage = Math.max(2, Math.round(baseDamage * 1.45));
-    } else {
-      const minDmg = Math.max(1, Math.round(baseDamage * 0.78));
-      const maxDmg = Math.max(minDmg + 2, Math.round(baseDamage * 1.22));
-      const rolled = minDmg + (this.nextRand() % (maxDmg - minDmg + 1));
-      damage = Math.max(1, rolled - mStats.vitDef);
-    }
-
+    const damage = rollMonsterDamage(isCrit, baseDamage, mStats.vitDef, () => this.nextRand());
     const nextHp = prevHp > damage ? prevHp - damage : 0;
     this.monsters.hp[mIdx] = nextHp;
     this.monsters.setAggro(mIdx, casterSlot);
     this.monsters.animState[mIdx] = nextHp === 0 ? ENTITY_ANIM_STATE.DEAD : ENTITY_ANIM_STATE.HIT;
+    if (nextHp > 0) this.monsters.animUntilTick[mIdx] = (currentTick + 4) >>> 0;
+
     let flags: number = COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED;
     if (isCrit) flags |= COMBAT_EVENT_FLAG_BITS.CRITICAL_HIT;
     if (nextHp === 0) {
       this.monsters.killMonster(mIdx, currentTick);
       const expGain = arch === MONSTER_ARCHETYPE.VOID_WEAVER ? 220 : arch === MONSTER_ARCHETYPE.HIVE_POD ? 48 : 22;
-      const leveledUp = this.players.prog.grantExp(casterSlot, expGain);
-      if (leveledUp) flags |= COMBAT_EVENT_FLAG_BITS.LEVEL_UP;
+      if (this.players.prog.grantExp(casterSlot, expGain)) flags |= COMBAT_EVENT_FLAG_BITS.LEVEL_UP;
       this.players.prog.gold[casterSlot] = (this.players.prog.gold[casterSlot] ?? 0) + (arch === MONSTER_ARCHETYPE.VOID_WEAVER ? 180 : 12);
-      if (arch === MONSTER_ARCHETYPE.VOID_WEAVER) {
-        this.players.prog.incrementQuestProgress(casterSlot, 'void_weaver');
-      } else if (arch === MONSTER_ARCHETYPE.HIVE_POD) {
-        this.players.prog.incrementQuestProgress(casterSlot, 'hive_pod');
-      } else {
-        this.players.prog.incrementQuestProgress(casterSlot, 'alien');
-      }
+      const qTarget = arch === MONSTER_ARCHETYPE.VOID_WEAVER ? 'void_weaver' : arch === MONSTER_ARCHETYPE.HIVE_POD ? 'hive_pod' : 'alien';
+      this.players.prog.incrementQuestProgress(casterSlot, qTarget);
       if (cb.onProgressionChanged !== undefined) cb.onProgressionChanged(casterSlot);
-      const roll = this.nextRand() % 100;
-      let itemId: number = ITEM_ID.JELLOPY;
-      let rarity: number = ITEM_RARITY.WHITE;
-      if (arch === MONSTER_ARCHETYPE.VOID_WEAVER || roll < 18) {
-        itemId = GEAR_DROPS[this.nextRand() % GEAR_DROPS.length] ?? ITEM_ID.NOVICE_KNIFE;
-        rarity = arch === MONSTER_ARCHETYPE.VOID_WEAVER ? ITEM_RARITY.PURPLE : roll < 4 ? ITEM_RARITY.GOLD : ITEM_RARITY.BLUE;
-      } else if (roll < 38) {
-        itemId = roll < 28 ? ITEM_ID.RED_POTION : ITEM_ID.MANA_CELL;
-      }
-      this.drops.spawnDrop(itemId, 1, mx, my, casterEntityId, currentTick, mMap, rarity);
-      if (isRareItem(itemId)) cb.onRareDropSpawned(itemId, mx, my);
+      const drop = rollMonsterDrop(arch, () => this.nextRand());
+      this.drops.spawnDrop(drop.itemId, 1, mx, my, casterEntityId, currentTick, mMap, drop.rarity);
+      if (isRareItem(drop.itemId)) cb.onRareDropSpawned(drop.itemId, mx, my);
     }
     cb.emitCombatEvent(casterEntityId, monsterEntityId, skillId, -damage, nextHp, flags);
   }
