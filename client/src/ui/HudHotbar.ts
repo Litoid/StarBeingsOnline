@@ -239,18 +239,83 @@ export class HudHotbar {
   private buildDom(): void {
     const mobile = isMobileMode();
 
-    const spellWrap = document.createElement('div');
-    spellWrap.className = 'spark-spell-wrap';
+    // Upper utility row on mobile / Right divider group on desktop
+    const quickRow = document.createElement('div');
+    quickRow.className = 'spark-quick-row';
+
+    const hpBtn = this.makeCircle('btn-potion-hp', 'spark-hb-slot spark-hb-quick spark-hb-hp', 'Q: Health Tonic');
+    this.hpImgEl = document.createElement('img');
+    this.hpImgEl.alt = 'Health Tonic';
+    this.hpImgEl.className = 'ro-hidden';
+    this.hpFallbackEl = createFallbackItemIcon(ITEM_ID.RED_POTION, 20);
+    this.hpQtyEl = document.createElement('span');
+    this.hpQtyEl.className = 'spark-hb-qty';
+    this.hpQtyEl.textContent = '0';
+    this.hpCdEl = this.makeCd();
+    this.hpKeyEl = this.makeKey(mobile ? 'H' : 'Q');
+    hpBtn.append(this.hpImgEl, this.hpFallbackEl, this.hpQtyEl, this.hpCdEl, this.hpKeyEl);
+    this.bindActionButton(hpBtn, () => this.actions.onUsePotion(ITEM_ID.RED_POTION));
+    quickRow.appendChild(hpBtn);
+
+    const mpBtn = this.makeCircle('btn-potion-mp', 'spark-hb-slot spark-hb-quick spark-hb-mp', 'E: Mana Cell');
+    this.mpImgEl = document.createElement('img');
+    this.mpImgEl.alt = 'Mana Cell';
+    this.mpImgEl.className = 'ro-hidden';
+    this.mpFallbackEl = createFallbackItemIcon(ITEM_ID.MANA_CELL, 20);
+    this.mpQtyEl = document.createElement('span');
+    this.mpQtyEl.className = 'spark-hb-qty';
+    this.mpQtyEl.textContent = '0';
+    this.mpCdEl = this.makeCd();
+    this.mpKeyEl = this.makeKey(mobile ? 'M' : 'E');
+    mpBtn.append(this.mpImgEl, this.mpFallbackEl, this.mpQtyEl, this.mpCdEl, this.mpKeyEl);
+    this.bindActionButton(mpBtn, () => this.actions.onUsePotion(ITEM_ID.MANA_CELL));
+    quickRow.appendChild(mpBtn);
+
+    const dashBtn = this.makeCircle('btn-warp-dash', 'spark-hb-slot spark-hb-quick spark-hb-dash', 'Shift: Dash');
+    dashBtn.appendChild(createDashIcon(18));
+    this.dashCdEl = this.makeCd();
+    this.dashKeyEl = this.makeKey(mobile ? '' : 'Shift');
+    dashBtn.append(this.dashCdEl, this.dashKeyEl);
+    this.bindActionButton(dashBtn, () => this.actions.onTriggerDash());
+    quickRow.appendChild(dashBtn);
+
+    const jumpBtn = this.makeCircle('btn-jump', 'spark-hb-slot spark-hb-quick spark-hb-jump', 'Space: Jump');
+    this.jumpKeyEl = this.makeKey(mobile ? '' : 'Space');
+    jumpBtn.append(createJumpIcon(18), this.jumpKeyEl);
+    this.bindActionButton(jumpBtn, () => this.actions.onTriggerJump?.());
+    quickRow.appendChild(jumpBtn);
+
+    this.shieldBtn = this.makeCircle('btn-shield-defend', 'spark-hb-slot spark-hb-quick spark-hb-shield', 'Ctrl: Shield Guard (Hold)');
+    this.shieldKeyEl = this.makeKey(mobile ? '' : 'Ctrl');
+    this.shieldBtn.append(createShieldIcon(18), this.shieldKeyEl);
+    const startGuard = (ev: PointerEvent): void => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      this.shieldBtn.setPointerCapture(ev.pointerId);
+      this.actions.onSetDefend?.(true);
+    };
+    const endGuard = (ev: PointerEvent): void => {
+      ev.stopPropagation();
+      this.actions.onSetDefend?.(false);
+    };
+    this.shieldBtn.addEventListener('pointerdown', startGuard);
+    this.shieldBtn.addEventListener('pointerup', endGuard);
+    this.shieldBtn.addEventListener('pointercancel', endGuard);
+    this.shieldBtn.addEventListener('click', (ev) => ev.stopPropagation());
+    quickRow.appendChild(this.shieldBtn);
+
+    // Lower primary skill row on mobile / Left group on desktop
+    const skillRow = document.createElement('div');
+    skillRow.className = 'spark-skill-row';
 
     this.cancelBtn = this.makeCircle('btn-cancel-cast', 'spark-hb-slot spark-hb-cancel ro-hidden', 'Cancel Spell Cast');
     this.cancelBtn.textContent = '✕';
     this.bindActionButton(this.cancelBtn, () => this.actions.onSpellAimCancel?.());
-    spellWrap.appendChild(this.cancelBtn);
+    skillRow.appendChild(this.cancelBtn);
 
-    const spellCol = document.createElement('div');
-    spellCol.className = 'spark-spell-col';
     for (let i = 0; i < 4; i++) {
-      const btn = this.makeCircle(`btn-skill-slot-${i + 1}`, 'spark-hb-slot', `Slot ${i + 1}`);
+      const btn = this.makeCircle(`btn-skill-slot-${i + 1}`, 'spark-hb-slot spark-hb-skill', `Slot ${i + 1}`);
       const img = document.createElement('img');
       img.alt = `Spell ${i + 1}`;
       img.className = 'ro-hidden';
@@ -272,78 +337,10 @@ export class HudHotbar {
       this.spellImgs.push(img);
       this.spellCds.push(cd);
       this.spellKeyEls.push(keyEl);
-      spellCol.appendChild(btn);
+      skillRow.appendChild(btn);
     }
 
-    this.shieldBtn = this.makeCircle('btn-shield-defend', 'spark-hb-slot spark-hb-shield', 'Ctrl: Shield Guard (Hold)');
-    this.shieldKeyEl = this.makeKey(mobile ? '' : 'Ctrl');
-    this.shieldBtn.append(createShieldIcon(20), this.shieldKeyEl);
-    const startGuard = (ev: PointerEvent): void => {
-      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      ev.stopPropagation();
-      ev.preventDefault();
-      this.shieldBtn.setPointerCapture(ev.pointerId);
-      this.actions.onSetDefend?.(true);
-    };
-    const endGuard = (ev: PointerEvent): void => {
-      ev.stopPropagation();
-      this.actions.onSetDefend?.(false);
-    };
-    this.shieldBtn.addEventListener('pointerdown', startGuard);
-    this.shieldBtn.addEventListener('pointerup', endGuard);
-    this.shieldBtn.addEventListener('pointercancel', endGuard);
-    this.shieldBtn.addEventListener('click', (ev) => ev.stopPropagation());
-    spellCol.appendChild(this.shieldBtn);
-
-    spellWrap.appendChild(spellCol);
-    this.root.appendChild(spellWrap);
-
-    const actionRow = document.createElement('div');
-    actionRow.className = 'spark-action-row';
-
-    const dashBtn = this.makeCircle('btn-warp-dash', 'spark-hb-slot spark-hb-dash', 'Shift: Dash');
-    dashBtn.appendChild(createDashIcon(20));
-    this.dashCdEl = this.makeCd();
-    this.dashKeyEl = this.makeKey(mobile ? '' : 'Shift');
-    dashBtn.append(this.dashCdEl, this.dashKeyEl);
-    this.bindActionButton(dashBtn, () => this.actions.onTriggerDash());
-    actionRow.appendChild(dashBtn);
-
-    const jumpBtn = this.makeCircle('btn-jump', 'spark-hb-slot spark-hb-jump', 'Space: Jump');
-    this.jumpKeyEl = this.makeKey(mobile ? '' : 'Space');
-    jumpBtn.append(createJumpIcon(20), this.jumpKeyEl);
-    this.bindActionButton(jumpBtn, () => this.actions.onTriggerJump?.());
-    actionRow.appendChild(jumpBtn);
-
-    const hpBtn = this.makeCircle('btn-potion-hp', 'spark-hb-slot spark-hb-hp', 'Q: Health Tonic');
-    this.hpImgEl = document.createElement('img');
-    this.hpImgEl.alt = 'Health Tonic';
-    this.hpImgEl.className = 'ro-hidden';
-    this.hpFallbackEl = createFallbackItemIcon(ITEM_ID.RED_POTION, 22);
-    this.hpQtyEl = document.createElement('span');
-    this.hpQtyEl.className = 'spark-hb-qty';
-    this.hpQtyEl.textContent = '0';
-    this.hpCdEl = this.makeCd();
-    this.hpKeyEl = this.makeKey(mobile ? 'H' : 'Q');
-    hpBtn.append(this.hpImgEl, this.hpFallbackEl, this.hpQtyEl, this.hpCdEl, this.hpKeyEl);
-    this.bindActionButton(hpBtn, () => this.actions.onUsePotion(ITEM_ID.RED_POTION));
-    actionRow.appendChild(hpBtn);
-
-    const mpBtn = this.makeCircle('btn-potion-mp', 'spark-hb-slot spark-hb-mp', 'E: Mana Cell');
-    this.mpImgEl = document.createElement('img');
-    this.mpImgEl.alt = 'Mana Cell';
-    this.mpImgEl.className = 'ro-hidden';
-    this.mpFallbackEl = createFallbackItemIcon(ITEM_ID.MANA_CELL, 22);
-    this.mpQtyEl = document.createElement('span');
-    this.mpQtyEl.className = 'spark-hb-qty';
-    this.mpQtyEl.textContent = '0';
-    this.mpCdEl = this.makeCd();
-    this.mpKeyEl = this.makeKey(mobile ? 'M' : 'E');
-    mpBtn.append(this.mpImgEl, this.mpFallbackEl, this.mpQtyEl, this.mpCdEl, this.mpKeyEl);
-    this.bindActionButton(mpBtn, () => this.actions.onUsePotion(ITEM_ID.MANA_CELL));
-    actionRow.appendChild(mpBtn);
-
-    this.root.appendChild(actionRow);
+    this.root.append(quickRow, skillRow);
     this.lastMobileFlag = mobile;
   }
 

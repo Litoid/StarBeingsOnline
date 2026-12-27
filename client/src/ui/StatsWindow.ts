@@ -18,6 +18,7 @@ export class StatsWindow {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
   private readonly onAlloc: (dStr: number, dAgi: number, dVit: number, dInt: number, dDex: number, dLuk: number) => void;
+  private readonly onClose?: () => void;
   private pending: PlayerBaseStats = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 };
 
   private radarCanvas!: HTMLCanvasElement;
@@ -34,9 +35,11 @@ export class StatsWindow {
   constructor(
     store: WorldStateStore,
     onAlloc: (dStr: number, dAgi: number, dVit: number, dInt: number, dDex: number, dLuk: number) => void,
+    onClose?: () => void,
   ) {
     this.store = store;
     this.onAlloc = onAlloc;
+    this.onClose = onClose;
     this.root = document.createElement('div');
     this.root.id = 'ro-stats-win';
     this.root.className = 'spark-win spark-win-stats ro-hidden';
@@ -50,6 +53,7 @@ export class StatsWindow {
 
   close(): void {
     this.root.classList.add('ro-hidden');
+    this.onClose?.();
   }
 
   update(): void {
@@ -120,12 +124,12 @@ export class StatsWindow {
         else ctx.lineTo(x, y);
       }
       ctx.closePath();
-      ctx.strokeStyle = 'rgba(121, 184, 255, 0.28)';
+      ctx.strokeStyle = 'rgba(64, 110, 206, 0.28)';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
 
-    // Spokes & gold labels
+    // Spokes & royal-slate labels
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -137,13 +141,13 @@ export class StatsWindow {
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
-      ctx.strokeStyle = 'rgba(121, 184, 255, 0.24)';
+      ctx.strokeStyle = 'rgba(64, 110, 206, 0.24)';
       ctx.stroke();
-      ctx.fillStyle = '#ffe07d';
+      ctx.fillStyle = '#253864';
       ctx.fillText(STAT_META[i]!.label, cx + Math.cos(a) * (maxR + 17), cy + Math.sin(a) * (maxR + 17));
     }
 
-    // Pink-red value polygon
+    // Sky-indigo value polygon
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (i * Math.PI) / 3 - Math.PI / 2;
@@ -154,19 +158,19 @@ export class StatsWindow {
       else ctx.lineTo(x, y);
     }
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 86, 130, 0.42)';
+    ctx.fillStyle = 'rgba(66, 134, 245, 0.34)';
     ctx.fill();
-    ctx.strokeStyle = '#ff6b98';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#2f6ee5';
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // Glowing vertex dots
+    // Cobalt vertex dots
     for (let i = 0; i < 6; i++) {
       const a = (i * Math.PI) / 3 - Math.PI / 2;
       const frac = Math.min(1, Math.max(0.12, (values[i] ?? 1) / scaleMax));
       const x = cx + Math.cos(a) * (maxR * frac);
       const y = cy + Math.sin(a) * (maxR * frac);
-      ctx.fillStyle = '#ffe0ee';
+      ctx.fillStyle = '#1f52c4';
       ctx.beginPath();
       ctx.arc(x, y, 3.2, 0, Math.PI * 2);
       ctx.fill();

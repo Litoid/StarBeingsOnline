@@ -35,6 +35,8 @@ const XP_CIRC = 2 * Math.PI * XP_RADIUS;
 // ===== TOP-LEFT REACTIVE PORTRAIT, VITALS, BUFF DOTS & COMPACT QUEST REMINDER =====
 export class HudTopLeft {
   readonly root: HTMLDivElement;
+  navBarEl!: HTMLDivElement;
+  questMiniEl!: HTMLButtonElement;
   private readonly store: WorldStateStore;
   private readonly actions: HudTopLeftActions;
   private art: SparkArtProvider = {};
@@ -52,7 +54,6 @@ export class HudTopLeft {
   private mpFillEl!: HTMLDivElement;
   private mpTextEl!: HTMLSpanElement;
   private buffDots: HTMLSpanElement[] = [];
-  private questMiniEl!: HTMLButtonElement;
   private lastMood: PortraitMood | '' = '';
   private playerName = 'Star Drifter';
 
@@ -231,9 +232,10 @@ export class HudTopLeft {
     this.mpFillEl = mpBar.fill;
     this.mpTextEl = mpBar.text;
 
-    const toggles = document.createElement('div');
-    toggles.className = 'spark-toggle-row';
-    toggles.append(
+    // 5 clean circular nav icons (mounted beside minimap on desktop/landscape, below vitals on narrow portrait)
+    this.navBarEl = document.createElement('div');
+    this.navBarEl.className = 'spark-tr-nav';
+    this.navBarEl.append(
       this.makeToggleBtn('btn-toggle-inv', 'Bag (B)', 'spark-btn-bag', createBagIcon(15), this.actions.onToggleBag),
       this.makeToggleBtn('btn-toggle-stats', 'Character (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
       this.makeToggleBtn('btn-toggle-spells', 'Skills (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
@@ -253,10 +255,10 @@ export class HudTopLeft {
       buffRow.appendChild(dot);
     }
 
-    vitals.append(nameRow, hpBar.bar, mpBar.bar, toggles, buffRow);
+    vitals.append(nameRow, hpBar.bar, mpBar.bar, buffRow);
     heroRow.append(this.portraitWrapEl, vitals);
 
-    // Compact 1-line quest reminder directly below the left thumbnail/vitals
+    // Compact right-side quest tracker card (mounted standalone by HudController under minimap)
     this.questMiniEl = document.createElement('button');
     this.questMiniEl.id = 'btn-quest-reminder';
     this.questMiniEl.type = 'button';
@@ -265,7 +267,7 @@ export class HudTopLeft {
     this.questMiniEl.textContent = '✦ 0/15 Purge the Outpost';
     this.questMiniEl.addEventListener('click', () => this.actions.onToggleQuests());
 
-    this.root.append(heroRow, this.questMiniEl);
+    this.root.append(heroRow);
   }
 
   private makeBar(fillCls: string): { bar: HTMLDivElement; fill: HTMLDivElement; text: HTMLSpanElement } {

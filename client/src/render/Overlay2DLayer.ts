@@ -171,29 +171,39 @@ export class Overlay2DLayer {
       }
     }
 
-    // Skill callout banners
+    // Skill callout banners (sleek RO M dark pill with element-tinted border)
     ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
     for (let i = 0; i < vfx.banners.length; i++) {
       const b = vfx.banners[i]!;
       if (!b.active) continue;
       const t = b.ageSec / b.durSec;
       const p = proj.worldToScreen(b.wx, b.wy, 2.45, this.pt);
+      const by = p.y - t * 14;
+      const tw = ctx.measureText(b.label).width + 16;
+      const bx = p.x - tw * 0.5;
       ctx.save();
       ctx.globalAlpha = 1 - Math.max(0, (t - 0.6) / 0.4);
-      ctx.strokeStyle = '#101628'; ctx.lineWidth = 3;
-      ctx.strokeText(b.label, p.x, p.y - t * 14);
-      ctx.fillStyle = b.color; ctx.fillText(b.label, p.x, p.y - t * 14);
+      ctx.fillStyle = 'rgba(12, 16, 32, 0.82)';
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bx, by - 14, tw, 19, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(b.label, p.x, by - 1);
       ctx.restore();
     }
 
-    // Floating damage / crit / miss / lucky numbers
+    // Floating damage / crit / miss / lucky numbers (crisp high-contrast against bright grass)
     for (let i = 0; i < vfx.pops.length; i++) {
       const pop = vfx.pops[i]!;
       if (!pop.active) continue;
       const t = pop.ageSec / pop.durSec;
       const p = proj.worldToScreen(pop.wx, pop.wy, 1.55, this.pt);
       const x = p.x + pop.arcOffset * t;
-      const y = p.y - Math.sin(t * Math.PI) * (pop.isCrit ? 36 : 26);
+      const y = p.y - Math.sin(t * Math.PI) * (pop.isCrit ? 38 : 28);
       const alpha = 1 - Math.max(0, (t - 0.55) / 0.45);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -201,23 +211,24 @@ export class Overlay2DLayer {
       if (pop.text === 'LUK!') {
         drawLuckyCloud(ctx, x, y - 4);
         ctx.font = '900 11px system-ui, sans-serif';
-        ctx.strokeStyle = '#14447a'; ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#14447a'; ctx.lineWidth = 3;
         ctx.strokeText('LUK', x, y + 1);
         ctx.fillStyle = '#ffe55c'; ctx.fillText('LUK', x, y + 1);
       } else if (pop.isCrit) {
-        drawCritStarburst(ctx, x, y - 5, 22, alpha * 0.92);
-        ctx.font = 'bold 17px system-ui, sans-serif';
-        ctx.strokeStyle = '#4f0c12'; ctx.lineWidth = 4;
+        drawCritStarburst(ctx, x, y - 5, 22, alpha * 0.94);
+        ctx.font = '900 19px system-ui, sans-serif';
+        ctx.strokeStyle = '#3b0b12'; ctx.lineWidth = 5;
         ctx.strokeText(pop.text, x, y);
-        ctx.fillStyle = '#fff3a0'; ctx.fillText(pop.text, x, y);
-        ctx.font = 'bold 9px system-ui, sans-serif';
-        ctx.strokeText('CRIT!', x, y - 15);
-        ctx.fillStyle = '#ff6b6b'; ctx.fillText('CRIT!', x, y - 15);
+        ctx.fillStyle = '#fff9c4'; ctx.fillText(pop.text, x, y);
+        ctx.font = '900 10px system-ui, sans-serif';
+        ctx.strokeText('CRIT!', x, y - 16);
+        ctx.fillStyle = '#ff8070'; ctx.fillText('CRIT!', x, y - 16);
       } else {
-        ctx.font = 'bold 14px system-ui, sans-serif';
-        ctx.strokeStyle = '#121526'; ctx.lineWidth = 3;
+        ctx.font = '900 16px system-ui, sans-serif';
+        ctx.strokeStyle = '#161b2c'; ctx.lineWidth = 4.2;
         ctx.strokeText(pop.text, x, y);
-        ctx.fillStyle = pop.color; ctx.fillText(pop.text, x, y);
+        ctx.fillStyle = pop.color.startsWith('#5e') ? '#b6ffca' : '#ffffff';
+        ctx.fillText(pop.text, x, y);
       }
       ctx.restore();
     }

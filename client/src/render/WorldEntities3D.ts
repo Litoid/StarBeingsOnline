@@ -5,17 +5,21 @@ import { HeroRig3D } from './HeroRig3D.js';
 import type { IsoProjection } from './IsoProjection.js';
 import { MonsterRig3D } from './MonsterRig3D.js';
 import { getStoreEquipHeadgearId, getStoreEquipWeaponId, isChestOpened, type RenderStoreView } from './RenderStoreView.js';
-import { THREE, damp } from './ThreeTypes.js';
+import { THREE, createSoftGlowTexture, damp } from './ThreeTypes.js';
+import { addToonOutline, createHexRuneTexture, makeToonMat } from './ToonMaterials.js';
 
-interface ChestEntry { group: THREE.Group; lidPivot: THREE.Group; glow: THREE.Mesh; }
+interface ChestEntry { group: THREE.Group; lidPivot: THREE.Group; glow: THREE.Sprite; }
 interface DropEntry { group: THREE.Group; icon: THREE.Mesh; }
 interface PortalEntry { group: THREE.Group; swirl: THREE.Mesh; }
 
 function dropRarityHex(itemId: number): number {
+  if (itemId === ITEM_ID.RED_POTION) return 0xff5a7a;
+  if (itemId === ITEM_ID.MANA_CELL) return 0x4cc8ff;
+  if (itemId === ITEM_ID.JELLOPY) return 0x7ef2ff;
   if (itemId === ITEM_ID.GOLDEN_PORING_CARD || itemId === ITEM_ID.STARWOOD_STAFF || itemId === ITEM_ID.NOVA_LOOP) return 0xffcc40;
   if (itemId === ITEM_ID.VOID_HELM || itemId === ITEM_ID.ASTRAL_COAT) return 0xcc73ff;
   if (itemId >= ITEM_ID.NOVICE_KNIFE) return 0x66a3ff;
-  return 0xeef2ff;
+  return 0xffe48a;
 }
 
 // ===== 3D ENTITY POOL MANAGER =====
@@ -29,18 +33,45 @@ export class WorldEntities3D {
   private readonly prevPos = new Map<number, { x: number; y: number }>();
   private readonly seenIds = new Set<number>();
 
-  private readonly targetRing: THREE.Mesh;
+  private readonly targetGroup: THREE.Group;
+  private readonly targetHexMesh: THREE.Mesh;
+  private readonly targetOuterRing: THREE.Mesh;
   private readonly graceRing: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    this.targetRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.54, 0.68, 28),
-      new THREE.MeshBasicMaterial({ color: 0xff547a, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+
+    this.targetGroup = new THREE.Group();
+    this.targetGroup.position.y = 0.05;
+    this.targetGroup.visible = false;
+
+    this.targetHexMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 1.9),
+      new THREE.MeshBasicMaterial({
+        map: createHexRuneTexture(),
+        color: 0x6ef2ff,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
     );
-    this.targetRing.rotation.x = -Math.PI / 2;
-    this.targetRing.position.y = 0.05;
-    this.targetRing.visible = false;
+    this.targetHexMesh.rotation.x = -Math.PI / 2;
+
+    this.targetOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.84, 0.96, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0xff6a54,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.targetOuterRing.rotation.x = -Math.PI / 2;
+    this.targetOuterRing.position.y = 0.01;
+    this.targetGroup.add(this.targetHexMesh, this.targetOuterRing);
 
     this.graceRing = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.76, 28),
@@ -50,40 +81,58 @@ export class WorldEntities3D {
     this.graceRing.position.y = 0.06;
     this.graceRing.visible = false;
 
-    this.group.add(this.targetRing, this.graceRing);
+    this.group.add(this.targetGroup, this.graceRing);
   }
 
   private buildPortal(): PortalEntry {
     const group = new THREE.Group();
-    const stone = new THREE.MeshStandardMaterial({ color: 0x3b445e, roughness: 0.75 });
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), stone); l.position.set(-0.78, 1.1, 0); l.castShadow = true;
-    const r = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), stone); r.position.set(0.78, 1.1, 0); r.castShadow = true;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.3, 0.34), stone); top.position.set(0, 2.28, 0); top.castShadow = true;
-    const base = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 28), new THREE.MeshBasicMaterial({ color: 0x58e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+    const stone = makeToonMat(0xe6decb);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.25, 0.32), stone); l.position.set(-0.82, 1.12, 0); l.castShadow = true;
+    addToonOutline(l, 1.04, 0x3b342b);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.25, 0.32), stone); r.position.set(0.82, 1.12, 0); r.castShadow = true;
+    addToonOutline(r, 1.04, 0x3b342b);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.34, 0.38), stone); top.position.set(0, 2.32, 0); top.castShadow = true;
+    addToonOutline(top, 1.04, 0x3b342b);
+    const base = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 2.2),
+      new THREE.MeshBasicMaterial({ map: createHexRuneTexture(), color: 0x62f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
     base.rotation.x = -Math.PI / 2; base.position.y = 0.05;
     const swirl = new THREE.Mesh(
-      new THREE.TorusGeometry(0.68, 0.08, 8, 28),
-      new THREE.MeshBasicMaterial({ color: 0x7ef8ff, transparent: true, opacity: 0.85 }),
+      new THREE.TorusGeometry(0.7, 0.08, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x8ef8ff, transparent: true, opacity: 0.88 }),
     );
-    swirl.position.y = 1.15;
-    const core = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20), new THREE.MeshBasicMaterial({ color: 0x30c8ff, transparent: true, opacity: 0.38, side: THREE.DoubleSide }));
-    core.position.y = 1.15;
+    swirl.position.y = 1.16;
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20), new THREE.MeshBasicMaterial({ color: 0x30c8ff, transparent: true, opacity: 0.42, side: THREE.DoubleSide }));
+    core.position.y = 1.16;
     group.add(l, r, top, base, swirl, core);
     return { group, swirl };
   }
 
   private buildChest(): ChestEntry {
     const group = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.78 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xf5cc54, metalness: 0.65, roughness: 0.28 });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.56), wood); box.position.y = 0.22; box.castShadow = true;
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.6), gold); trim.position.y = 0.42;
-    const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.44, -0.28);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.2, 0.58), wood); lid.position.set(0, 0.1, 0.28); lid.castShadow = true;
-    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.08), gold); lock.position.set(0, 0.02, 0.58);
+    const wood = makeToonMat(0x9a5d32);
+    const gold = makeToonMat(0xf5cc54, { emissive: 0xa67a16, emissiveIntensity: 0.25 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.44, 0.58), wood); box.position.y = 0.22; box.castShadow = true;
+    addToonOutline(box, 1.05, 0x382012);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.62), gold); trim.position.y = 0.42;
+    const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.44, -0.29);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.6), wood); lid.position.set(0, 0.11, 0.29); lid.castShadow = true;
+    addToonOutline(lid, 1.05, 0x382012);
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.09), gold); lock.position.set(0, 0.02, 0.59);
     lidPivot.add(lid, lock);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffe478, transparent: true, opacity: 0.42 }));
-    glow.position.y = 0.52;
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: createSoftGlowTexture(),
+        color: 0xffe878,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    glow.position.y = 0.72;
+    glow.scale.set(1.25, 1.25, 1);
     group.add(box, trim, lidPivot, glow);
     return { group, lidPivot, glow };
   }
@@ -93,16 +142,29 @@ export class WorldEntities3D {
     const group = new THREE.Group();
     const icon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.22, 0),
-      new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.9, roughness: 0.18 }),
+      makeToonMat(hex, { emissive: hex, emissiveIntensity: 0.55 }),
     );
     icon.position.y = 0.42; icon.castShadow = true;
+    addToonOutline(icon, 1.06, 0x262038);
     const isRare = itemId >= ITEM_ID.GOLDEN_PORING_CARD;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.22, isRare ? 3.2 : 1.5, 10, 1, true),
-      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: isRare ? 0.34 : 0.16, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.CylinderGeometry(0.05, 0.2, isRare ? 2.8 : 1.15, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: isRare ? 0.34 : 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    beam.position.y = isRare ? 1.6 : 0.75;
-    group.add(icon, beam);
+    beam.position.y = isRare ? 1.4 : 0.58;
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: createSoftGlowTexture(),
+        color: hex,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    halo.position.y = 0.42;
+    halo.scale.set(0.88, 0.88, 1);
+    group.add(icon, beam, halo);
     return { group, icon };
   }
 
@@ -114,7 +176,7 @@ export class WorldEntities3D {
     onFootstep?: (wx: number, wy: number, isRun: boolean) => void,
   ): void {
     this.seenIds.clear();
-    this.targetRing.visible = false;
+    this.targetGroup.visible = false;
     this.graceRing.visible = false;
     const realNowMs = performance.now();
     const entities = store.entities;
@@ -136,11 +198,12 @@ export class WorldEntities3D {
       const wakeGrace = !isDead && (((ent.facingAndFlags & ENTITY_FLAG_BITS.WAKE_GRACE) !== 0) || (isSelf && store.lastServerTick < store.graceUntilTick));
 
       if (isTarget) {
-        this.targetRing.visible = true;
-        this.targetRing.position.set(ent.renderX, 0.05, ent.renderY);
-        const pulse = 1 + Math.sin(nowSec * 9) * 0.08;
-        this.targetRing.scale.set(pulse, pulse, 1);
-        (this.targetRing.material as THREE.MeshBasicMaterial).color.setHex(ent.kind === ENTITY_KIND.MONSTER ? 0xff4e72 : 0x62e8ff);
+        this.targetGroup.visible = true;
+        this.targetGroup.position.set(ent.renderX, 0.055, ent.renderY);
+        const pulse = 1 + Math.sin(nowSec * 7) * 0.06;
+        this.targetGroup.scale.set(pulse, 1, pulse);
+        this.targetHexMesh.rotation.z = nowSec * 1.15;
+        (this.targetOuterRing.material as THREE.MeshBasicMaterial).color.setHex(ent.kind === ENTITY_KIND.MONSTER ? 0xff6a54 : 0x62f0ff);
       }
       if (wakeGrace && isSelf) {
         this.graceRing.visible = true;
@@ -200,13 +263,16 @@ export class WorldEntities3D {
     const atkAge = isSelf && store.lastAttackAtMs > 0 ? realNowMs - store.lastAttackAtMs : 9999;
     const attackProg = !isDead && (atkAge < 280 ? atkAge / 280 : ent.animState === ENTITY_ANIM_STATE.ATTACK ? 0.5 : -1);
     const casting = !isDead && (ent.animState === ENTITY_ANIM_STATE.CAST || (isSelf && realNowMs < store.castLockUntilMs));
+    const targetYawRad = isSelf && proj.isShowcaseActive() && moveSpeed < 0.1
+      ? proj.yawRad + 0.18
+      : proj.dir8ToYawRad(dir8);
 
     rig.update(
       {
         wx: ent.renderX,
         wy: ent.renderY,
         jumpZ: isSelf && !isDead ? store.getSelfJumpZ(realNowMs) : 0,
-        targetYawRad: proj.dir8ToYawRad(dir8),
+        targetYawRad,
         moveSpeed,
         sprinting,
         dashing,

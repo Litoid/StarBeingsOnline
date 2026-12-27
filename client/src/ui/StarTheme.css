@@ -5,7 +5,7 @@
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 12px; color: #eef2ff; background: #090b1d; user-select: none;
+  font-size: 12px; color: #eef2ff; background: #9bd4ff; user-select: none;
 }
 @keyframes ro-elastic-press {
   0% { transform: scale(1); } 45% { transform: scale(0.92); }
@@ -40,334 +40,335 @@ html, body {
 /* ===== CORE BUTTONS & INPUTS ===== */
 .ro-btn {
   font-family: inherit; font-size: 11px; font-weight: 700; color: #eef2ff;
-  background: linear-gradient(180deg, rgba(44, 52, 102, 0.96) 0%, rgba(24, 28, 62, 0.96) 100%);
-  border: 1px solid rgba(145, 165, 255, 0.55); border-radius: 8px; padding: 6px 11px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(58, 92, 168, 0.96) 0%, rgba(36, 62, 126, 0.96) 100%);
+  border: 1px solid rgba(155, 190, 255, 0.72); border-radius: 8px; padding: 6px 11px; cursor: pointer;
   transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s ease, border-color 0.14s ease;
 }
-.ro-btn:hover:not(:disabled) { filter: brightness(1.14); border-color: #c2d0ff; }
+.ro-btn:hover:not(:disabled) { filter: brightness(1.1); border-color: #d6e4ff; }
 .ro-btn:active:not(:disabled) { animation: ro-elastic-press 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .ro-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.ro-btn-primary {
-  background: linear-gradient(180deg, #6d5ce6 0%, #4434ad 100%);
-  border-color: #a992ff; color: #ffffff;
-}
+.ro-btn-primary { background: linear-gradient(180deg, #4b82ea 0%, #2d5cc0 100%); border-color: #98beff; color: #ffffff; }
 .ro-input {
-  width: 100%; padding: 7px 10px; border: 1px solid rgba(121, 184, 255, 0.55);
-  border-radius: 8px; background: rgba(8, 10, 26, 0.92);
-  font-family: inherit; font-size: 12px; color: #f2f5ff; outline: none;
+  width: 100%; padding: 7px 10px; border: 1px solid rgba(102, 146, 224, 0.62);
+  border-radius: 8px; background: rgba(255, 255, 255, 0.95);
+  font-family: inherit; font-size: 12px; color: #1e2b45; outline: none;
 }
-.ro-input:focus { border-color: #79b8ff; box-shadow: 0 0 0 2px rgba(121, 184, 255, 0.25); }
+.ro-input:focus { border-color: #3d75e0; box-shadow: 0 0 0 2px rgba(61, 117, 224, 0.22); }
 
 /* ===== LOGIN & DEATH OVERLAYS ===== */
 .ro-window {
-  pointer-events: auto; background: rgba(13, 15, 36, 0.95);
-  border: 1px solid rgba(121, 184, 255, 0.55); border-radius: 14px; overflow: hidden;
-  box-shadow: 0 8px 28px rgba(2, 4, 14, 0.68), 0 0 18px rgba(93, 142, 255, 0.18);
-  backdrop-filter: blur(8px);
+  pointer-events: auto; background: rgba(18, 28, 54, 0.84);
+  border: 1.5px solid rgba(170, 212, 255, 0.58); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 6px 22px rgba(10, 20, 42, 0.42); backdrop-filter: blur(8px);
 }
 .ro-titlebar {
   height: 28px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
-  background: linear-gradient(180deg, rgba(40, 48, 96, 0.92) 0%, rgba(19, 23, 52, 0.92) 100%);
-  color: #eef2ff; font-weight: 700; font-size: 12px; border-bottom: 1px solid rgba(121, 184, 255, 0.35);
+  background: linear-gradient(180deg, #4b7ce0 0%, #325cc0 100%);
+  color: #ffffff; font-weight: 700; font-size: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.25);
 }
 .ro-window-body { padding: 10px 12px; }
 .ro-login-overlay, .ro-death-overlay {
-  position: fixed; inset: 0; background: rgba(6, 7, 18, 0.72); backdrop-filter: blur(4px);
+  position: fixed; inset: 0; background: rgba(14, 24, 48, 0.52); backdrop-filter: blur(5px);
   display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px;
   pointer-events: auto;
 }
-.ro-login-window { width: min(340px, 100%); border-color: rgba(169, 146, 255, 0.75); }
-.ro-login-body { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
-.ro-login-logo { text-align: center; font-size: 18px; font-weight: 800; color: #f6e08a; letter-spacing: 0.08em; }
-.ro-login-subtitle { text-align: center; font-size: 11px; color: #b7c2ef; }
+.ro-login-window {
+  width: min(340px, 100%); background: rgba(246, 250, 255, 0.96);
+  border: 1.5px solid #6f9de8; color: #1e2b45;
+}
+.ro-login-body { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.ro-login-logo { text-align: center; font-size: 20px; font-weight: 900; color: #2b4e9e; letter-spacing: 0.04em; }
+.ro-login-subtitle { text-align: center; font-size: 11px; color: #546992; }
 .ro-login-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.ro-login-note { font-size: 10px; color: #95a3d6; text-align: center; }
-.ro-death-window { width: min(290px, 100%); border-color: rgba(255, 92, 122, 0.78); }
-.ro-death-title { background: linear-gradient(180deg, rgba(138, 38, 60, 0.95) 0%, rgba(82, 20, 34, 0.95) 100%); }
+.ro-login-note { font-size: 10px; color: #647aa3; text-align: center; }
+.ro-death-window { width: min(290px, 100%); border-color: rgba(255, 92, 122, 0.85); background: rgba(255, 246, 248, 0.96); color: #3d1824; }
+.ro-death-title { background: linear-gradient(180deg, #df4866 0%, #ad2642 100%); }
 .ro-death-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 14px; text-align: center; }
-.ro-death-msg { font-size: 13px; font-weight: 700; color: #ffe8ee; }
-.ro-death-countdown { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #ff98ad; }
+.ro-death-msg { font-size: 13px; font-weight: 800; color: #6e1c30; }
+.ro-death-countdown { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #b8324c; }
 .ro-death-btn { width: 100%; padding: 8px 12px; font-size: 12px; }
 
-/* ===== TOP-LEFT REACTIVE PORTRAIT, BUFF DOTS & MINI QUEST REMINDER ===== */
+/* ===== TOP-LEFT CLEAN RO PORTRAIT & SLIM VITALS ===== */
 .spark-tl {
   position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
-  display: flex; flex-direction: column; gap: 5px; pointer-events: none; z-index: 15;
+  display: flex; flex-direction: column; gap: 4px; pointer-events: none; z-index: 15;
 }
-.spark-hero-row { display: flex; align-items: flex-start; gap: 9px; pointer-events: auto; }
-.spark-portrait-wrap { position: relative; width: 68px; height: 68px; flex-shrink: 0; }
-.spark-xp-svg { position: absolute; inset: 0; width: 68px; height: 68px; transform: rotate(-90deg); }
+.spark-hero-row {
+  display: flex; align-items: center; gap: 8px; pointer-events: auto;
+  padding: 3px 10px 3px 3px; border-radius: 999px;
+  background: rgba(14, 24, 46, 0.56); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 14px rgba(10, 20, 42, 0.28);
+}
+.spark-portrait-wrap { position: relative; width: 54px; height: 54px; flex-shrink: 0; }
+.spark-xp-svg { position: absolute; inset: 0; width: 54px; height: 54px; transform: rotate(-90deg); }
 .spark-portrait-inner {
-  position: absolute; inset: 6px; border-radius: 50%; overflow: hidden;
-  background: radial-gradient(circle at 35% 30%, #2a3166 0%, #0f122e 100%);
-  border: 2px solid #2b3266; display: flex; align-items: center; justify-content: center;
+  position: absolute; inset: 4px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #4e78c8 0%, #1c2c5c 100%);
+  border: 2px solid rgba(255, 255, 255, 0.85); display: flex; align-items: center; justify-content: center;
   transition: filter 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .spark-portrait-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .spark-portrait-wrap.is-hit { animation: spark-portrait-flinch 0.28s ease-out; }
-.spark-portrait-wrap.is-hit .spark-portrait-inner {
-  border-color: #ff4a68; box-shadow: inset 0 0 16px rgba(255, 56, 86, 0.75);
-  filter: brightness(1.3) sepia(0.35) hue-rotate(-25deg);
-}
-.spark-portrait-wrap.is-casting .spark-portrait-inner {
-  border-color: #6ef0ff; box-shadow: 0 0 14px rgba(110, 240, 255, 0.65), inset 0 0 12px rgba(110, 240, 255, 0.45);
-}
+.spark-portrait-wrap.is-hit .spark-portrait-inner { border-color: #ff4a68; box-shadow: inset 0 0 14px rgba(255, 56, 86, 0.75); }
+.spark-portrait-wrap.is-casting .spark-portrait-inner { border-color: #ffe066; box-shadow: 0 0 12px rgba(255, 224, 102, 0.8); }
 .spark-portrait-wrap.is-low-hp .spark-portrait-inner { border-color: #ff4a68; animation: spark-low-hp-pulse 1.1s ease-in-out infinite; }
 .spark-portrait-wrap.is-dead .spark-portrait-inner { filter: grayscale(1) brightness(0.62); border-color: #5b627a; }
 .spark-portrait-bubbles { position: absolute; top: -6px; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 22; }
 .spark-portrait-bubble {
-  position: absolute; left: 0; top: 0; min-width: 24px; height: 24px; padding: 0 5px;
+  position: absolute; left: 0; top: 0; min-width: 22px; height: 22px; padding: 0 4px;
   border-radius: 999px; background: rgba(13, 15, 36, 0.94); border: 1.5px solid #e8be55;
-  color: #fff; font-size: 13px; line-height: 21px; text-align: center;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  color: #fff; font-size: 12px; line-height: 19px; text-align: center;
   animation: spark-bubble-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.spark-bubble-crit { border-color: #ff6b4a; } .spark-bubble-hurt { border-color: #ff4a68; }
-.spark-bubble-levelup { border-color: #ffe066; } .spark-bubble-loot { border-color: #5ef296; }
-.spark-bubble-emote { border-color: #4dd8ff; }
-
 .spark-lv-badge {
-  position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%);
-  min-width: 22px; height: 20px; padding: 0 5px; border-radius: 999px;
-  background: linear-gradient(180deg, #ffe07c 0%, #d49e2a 100%);
-  border: 2px solid #1b1734; color: #191306; font-size: 10px; font-weight: 800;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); font-variant-numeric: tabular-nums;
+  position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%);
+  min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffe27c 0%, #d99f24 100%);
+  border: 2px solid #ffffff; color: #2b1d06; font-size: 9px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
-.spark-vitals-col { display: flex; flex-direction: column; gap: 4px; min-width: 176px; padding-top: 2px; }
+.spark-vitals-col { display: flex; flex-direction: column; gap: 3px; min-width: 148px; }
 .spark-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.spark-hero-name { font-size: 12px; font-weight: 800; color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.spark-hero-name { font-size: 11px; font-weight: 800; color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .spark-bar {
-  position: relative; height: 15px; border-radius: 999px; overflow: hidden;
-  background: rgba(10, 12, 28, 0.92); border: 1px solid rgba(130, 148, 224, 0.4);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  position: relative; height: 12px; border-radius: 999px; overflow: hidden;
+  background: rgba(10, 16, 32, 0.8); border: 1px solid rgba(255, 255, 255, 0.35);
 }
 .spark-bar-fill { height: 100%; border-radius: 999px; transition: width 0.14s linear; }
-.spark-bar-hp { background: linear-gradient(90deg, #d93448 0%, #ff7a3b 100%); }
-.spark-bar-mp { background: linear-gradient(90deg, #2758d9 0%, #37c9ff 100%); }
+.spark-bar-hp { background: linear-gradient(90deg, #43d668 0%, #7df288 100%); }
+.spark-bar-mp { background: linear-gradient(90deg, #3272ea 0%, #58c8ff 100%); }
 .spark-bar-text {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums;
-  color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  font-size: 8.5px; font-weight: 900; font-variant-numeric: tabular-nums;
+  color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
 }
-.spark-toggle-row { display: flex; align-items: center; gap: 5px; margin-top: 1px; flex-wrap: nowrap; }
+.spark-buff-dots { display: flex; align-items: center; gap: 5px; padding-left: 2px; }
+.spark-buff-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+.spark-buff-dot.is-on { background: #5ee8ff; box-shadow: 0 0 5px #5ee8ff; }
+.spark-buff-dot-1.is-on { background: #4cf098; box-shadow: 0 0 5px #4cf098; }
+.spark-buff-dot-3.is-on { background: #ffe066; box-shadow: 0 0 5px #ffe066; }
+
+/* ===== TOP-RIGHT CLEAN CIRCULAR MENU ICONS & QUEST CARD ===== */
+.spark-tr-nav {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 166px);
+  display: flex; align-items: center; gap: 6px; pointer-events: auto; z-index: 16;
+}
 .spark-round-btn {
-  width: 32px; height: 32px; border-radius: 50%; padding: 0; cursor: pointer; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 50%; padding: 0; cursor: pointer; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  background: rgba(13, 15, 36, 0.94); border: 1.5px solid #79b8ff; color: #eef2ff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  background: rgba(246, 250, 255, 0.92); border: 1.5px solid #6b96e0; color: #2b4a94;
+  box-shadow: 0 3px 10px rgba(14, 28, 56, 0.28);
   transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
 }
 .spark-round-btn:active { animation: ro-elastic-press 0.2s ease; }
-.spark-btn-bag { border-color: #e8be55; color: #ffe08a; }
-.spark-btn-stats { border-color: #a992ff; color: #d1c4ff; }
-.spark-btn-spells { border-color: #9b6bff; color: #ccb3ff; }
-.spark-btn-emote { border-color: #4dd8ff; color: #a8eeff; }
-.spark-btn-quests { border-color: #ffd56b; color: #ffe89e; }
-.spark-btn-settings { border-color: #79b8ff; color: #c4e0ff; }
-.spark-buff-dots { display: flex; align-items: center; gap: 6px; padding-left: 2px; }
-.spark-buff-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: rgba(160, 175, 220, 0.25); border: 1px solid rgba(200, 214, 255, 0.35);
-}
-.spark-buff-dot.is-on { background: #5ee8ff; border-color: #e6fbff; box-shadow: 0 0 6px #5ee8ff; }
-.spark-buff-dot-1.is-on { background: #4cf098; box-shadow: 0 0 6px #4cf098; }
-.spark-buff-dot-2.is-on { background: #74d8ff; box-shadow: 0 0 6px #74d8ff; }
-.spark-buff-dot-3.is-on { background: #ffe066; box-shadow: 0 0 6px #ffe066; }
+.spark-btn-bag { border-color: #e8b33c; color: #a86c0c; }
+.spark-btn-stats { border-color: #7c6ee6; color: #4b39ad; }
+.spark-btn-spells { border-color: #9b5ee6; color: #692ea8; }
+.spark-btn-emote { border-color: #36b8e6; color: #1676a8; }
+.spark-btn-quests { border-color: #ebba38; color: #9c6a0c; }
+.spark-btn-settings { border-color: #5c8ee0; color: #254d9e; }
 
 .spark-quest-mini {
-  pointer-events: auto; align-self: flex-start; max-width: 220px;
-  padding: 3px 9px; border-radius: 999px; cursor: pointer;
-  background: rgba(14, 18, 40, 0.84); border: 1px solid rgba(255, 213, 107, 0.45);
-  color: #ffe89e; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+  position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 208px); right: max(10px, env(safe-area-inset-right));
+  max-width: 158px; padding: 5px 10px; border-radius: 10px; cursor: pointer; pointer-events: auto; z-index: 15;
+  background: rgba(16, 26, 52, 0.72); border: 1px solid rgba(255, 224, 130, 0.65); backdrop-filter: blur(6px);
+  color: #ffe99e; font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 3px 10px rgba(10, 20, 42, 0.3);
 }
 .ro-badge {
-  padding: 2px 7px; border-radius: 999px; font-size: 9px; font-weight: 800; letter-spacing: 0.03em;
-  border: 1px solid rgba(140, 165, 255, 0.45); background: rgba(18, 22, 52, 0.92); color: #dce4ff;
-  white-space: nowrap;
+  padding: 2px 6px; border-radius: 999px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.02em;
+  border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(18, 28, 56, 0.85); color: #eef2ff; white-space: nowrap;
 }
-.ro-badge-safe { background: rgba(20, 74, 48, 0.92); color: #7ef7b4; border-color: #3ce675; }
-.ro-badge-field { background: rgba(94, 24, 38, 0.92); color: #ff98ad; border-color: #ff5768; }
-.ro-badge-ghost { background: rgba(88, 68, 16, 0.92); color: #ffe07d; border-color: #e8be55; }
+.ro-badge-safe { background: rgba(24, 118, 72, 0.9); color: #c8ffe0; border-color: #7ef7b4; }
+.ro-badge-field { background: rgba(168, 36, 58, 0.9); color: #ffd4de; border-color: #ff8ea4; }
+.ro-badge-ghost { background: rgba(158, 116, 22, 0.9); color: #fff0b8; border-color: #ffe07d; }
 
-/* ===== TOP-RIGHT MINIMAP ===== */
+/* ===== TOP-RIGHT COMPACT MINIMAP ===== */
 .ro-minimap-win {
   position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
-  width: 158px; border-color: rgba(93, 142, 255, 0.72);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 12px rgba(93, 142, 255, 0.25);
+  width: 156px; border-color: rgba(255, 255, 255, 0.55); z-index: 15;
 }
 .ro-minimap-hdr {
   display: flex; align-items: center; justify-content: space-between; gap: 4px;
-  padding: 4px 7px; background: rgba(20, 26, 62, 0.94); border-bottom: 1px solid rgba(93, 142, 255, 0.4);
+  padding: 3px 7px; background: rgba(34, 62, 126, 0.88); border-bottom: 1px solid rgba(255, 255, 255, 0.25);
 }
 .ro-minimap-title {
-  border: 0; background: transparent; color: #eef2ff; font-size: 10px; font-weight: 800;
+  border: 0; background: transparent; color: #ffffff; font-size: 10px; font-weight: 800;
   padding: 0; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ro-minimap-zoom { display: flex; gap: 2px; flex-shrink: 0; }
 .ro-zoom-btn {
-  width: 18px; height: 18px; padding: 0; border-radius: 5px; border: 1px solid rgba(121, 184, 255, 0.55);
-  background: rgba(16, 22, 52, 0.9); color: #dce8ff; font-size: 12px; font-weight: 800;
-  line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(18, 30, 62, 0.72); color: #ffffff; font-size: 11px; font-weight: 800; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
 .ro-minimap-canvas {
-  display: block; width: 148px; height: 148px; margin: 4px; border-radius: 8px;
-  border: 1px solid rgba(93, 142, 255, 0.45); background: #0e1430;
+  display: block; width: 146px; height: 146px; margin: 4px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35); background: #14223d;
 }
 .ro-minimap-coords {
-  padding: 0 8px 5px; display: flex; justify-content: space-between; align-items: center;
-  font-size: 9px; font-weight: 700; color: #b7c6f2; font-variant-numeric: tabular-nums;
+  padding: 0 7px 4px; display: flex; justify-content: space-between; align-items: center;
+  font-size: 9px; font-weight: 700; color: #e2ecff; font-variant-numeric: tabular-nums;
 }
 
-/* ===== CIRCULAR HOTBAR (DEFAULT / MOBILE THUMB ZONE) ===== */
+/* ===== RO MOBILE 2-ROW RIGHT-THUMB COMBAT CLUSTER ===== */
 .spark-hotbar {
-  position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right));
+  position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
   pointer-events: none; z-index: 16;
 }
-.spark-spell-wrap { display: flex; align-items: center; gap: 8px; pointer-events: none; }
-.spark-spell-col { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.spark-action-row { display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.spark-quick-row { display: flex; align-items: center; gap: 6px; padding-right: 2px; pointer-events: none; }
+.spark-skill-row { display: flex; align-items: center; gap: 7px; padding-right: 76px; pointer-events: none; }
+
 .spark-hb-slot {
-  position: relative; width: 52px; height: 52px; border-radius: 50%; padding: 0; cursor: pointer;
+  position: relative; width: 46px; height: 46px; border-radius: 50%; padding: 0; cursor: pointer;
   pointer-events: auto; touch-action: none; flex-shrink: 0;
-  background: radial-gradient(circle at 35% 30%, #262e63 0%, #0d1028 100%);
-  border: 2.5px solid #4cc9ff; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  color: #eef2ff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58), 0 0 10px rgba(76, 201, 255, 0.25);
+  background: radial-gradient(circle at 35% 28%, rgba(56, 92, 168, 0.92) 0%, rgba(16, 28, 60, 0.94) 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.85); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; color: #ffffff;
+  box-shadow: 0 4px 14px rgba(12, 24, 52, 0.42);
   transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, border-color 0.14s ease;
 }
 .spark-hb-slot:active { animation: ro-elastic-press 0.18s ease; }
 .spark-hb-slot img, .spark-spell-orb img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none; }
-.spark-hb-shield { border-color: #66e0ff; color: #b8f4ff; }
+
+/* Compact rounded-square utility quick row (potions + dash/jump/shield) */
+.spark-hb-quick {
+  width: 38px; height: 38px; border-radius: 10px; border-width: 2px;
+  background: rgba(16, 28, 56, 0.82); backdrop-filter: blur(4px);
+}
+.spark-hb-quick img { border-radius: 8px; }
+.spark-hb-hp { border-color: #ff6e7e; }
+.spark-hb-mp { border-color: #5eb8ff; }
+.spark-hb-dash { border-color: #b486ff; }
+.spark-hb-jump { border-color: #62eb9c; color: #c4ffe0; }
+.spark-hb-shield { border-color: #6ce8ff; color: #c8f6ff; }
 .spark-hb-defending {
-  border-color: #b8fbff !important; transform: scale(1.08);
-  background: radial-gradient(circle at 35% 30%, #287ea6 0%, #0d2b4a 100%);
-  box-shadow: 0 0 18px 4px rgba(102, 232, 255, 0.9) !important;
+  border-color: #fff28a !important; transform: scale(1.08);
+  background: radial-gradient(circle at 35% 30%, #3aa8d6 0%, #144472 100%) !important;
+  box-shadow: 0 0 16px 3px rgba(110, 236, 255, 0.9) !important;
 }
 .spark-hb-cancel {
-  width: 44px; height: 44px; border-color: #ff6b81; color: #ffffff; font-size: 18px; font-weight: 900;
-  background: radial-gradient(circle at 35% 30%, #e63956 0%, #7d1124 100%);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 14px rgba(255, 82, 108, 0.72);
+  width: 40px; height: 40px; border-color: #ff7a8f; font-size: 16px; font-weight: 900;
+  background: radial-gradient(circle at 35% 30%, #eb4462 0%, #8f162d 100%);
 }
-.spark-hb-dash { width: 46px; height: 46px; border-color: #a970ff; box-shadow: 0 4px 12px rgba(0,0,0,0.55), 0 0 10px rgba(169,112,255,0.3); }
-.spark-hb-jump { width: 46px; height: 46px; border-color: #5ef296; color: #c4ffe0; }
-.spark-hb-letter { font-size: 16px; font-weight: 900; color: inherit; }
-.spark-hb-hp { width: 44px; height: 44px; border-color: #ff5a6e; box-shadow: 0 4px 12px rgba(0,0,0,0.55), 0 0 9px rgba(255,90,110,0.28); }
-.spark-hb-mp { width: 44px; height: 44px; border-color: #4aa3ff; box-shadow: 0 4px 12px rgba(0,0,0,0.55), 0 0 9px rgba(74,163,255,0.28); }
 .spark-hb-aim, .spark-hb-dragging {
-  border-color: #ffe07d !important; border-width: 3px; transform: scale(1.14);
+  border-color: #ffe07d !important; border-width: 3px; transform: scale(1.12);
   animation: spark-aim-pulse 1.05s ease-in-out infinite; z-index: 2;
 }
-.spark-hb-cd { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; display: none; }
+.spark-hb-cd { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; }
 .spark-hb-key {
-  position: absolute; bottom: 1px; right: 2px; min-width: 16px; height: 15px; padding: 0 3px;
-  border-radius: 999px; background: rgba(7, 9, 22, 0.9); border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #ffffff; font-size: 9px; font-weight: 800; line-height: 13px; text-align: center;
+  position: absolute; bottom: 0; right: 2px; min-width: 15px; height: 14px; padding: 0 3px;
+  border-radius: 999px; background: rgba(10, 16, 36, 0.9); border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #ffffff; font-size: 8.5px; font-weight: 800; line-height: 12px; text-align: center;
 }
 .spark-hb-qty {
-  position: absolute; top: 1px; left: 2px; padding: 0 4px; border-radius: 999px;
-  background: rgba(7, 9, 22, 0.88); color: #ffe07d; font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums;
+  position: absolute; top: 1px; left: 2px; padding: 0 3px; border-radius: 999px;
+  background: rgba(10, 16, 36, 0.88); color: #ffe07d; font-size: 8.5px; font-weight: 900; font-variant-numeric: tabular-nums;
 }
-.spark-joystick.spark-joystick-sprint { border-color: #ffe07d !important; box-shadow: 0 0 18px rgba(255, 224, 125, 0.6) !important; }
 
-/* ===== MOBILE-ONLY ATTACK JOYSTICK ===== */
+/* Floating spawn-on-touch D-pad (never fixed at bottom-left) */
+.spark-joystick {
+  position: fixed; left: 0; top: 0; width: 94px; height: 94px;
+  opacity: 0; pointer-events: none;
+}
+.spark-joystick.spark-joystick-sprint { border-color: #ffe07d !important; box-shadow: 0 0 20px rgba(255, 224, 125, 0.72) !important; }
+
+/* ===== MOBILE-ONLY ATTACK JOYSTICK (ANCHORED BOTTOM-RIGHT) ===== */
 .spark-attack-stick {
-  position: fixed; right: max(74px, calc(env(safe-area-inset-right) + 70px));
-  bottom: max(70px, calc(env(safe-area-inset-bottom) + 66px));
-  width: 76px; height: 76px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(74, 24, 48, 0.72) 0%, rgba(16, 14, 38, 0.82) 100%);
-  border: 2px solid rgba(255, 118, 138, 0.68);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 12px rgba(255, 92, 122, 0.28);
+  position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  width: 66px; height: 66px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 118, 128, 0.82) 0%, rgba(164, 34, 62, 0.9) 100%);
+  border: 2.5px solid #ffe49e;
+  box-shadow: 0 4px 16px rgba(12, 24, 52, 0.45), 0 0 12px rgba(255, 108, 122, 0.35);
   display: flex; align-items: center; justify-content: center;
   pointer-events: auto; touch-action: none; z-index: 17;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.spark-attack-stick.is-active { border-color: #6ef0ff; box-shadow: 0 0 18px rgba(110, 240, 255, 0.62); }
+.spark-attack-stick.is-active { border-color: #7ef8ff; box-shadow: 0 0 18px rgba(126, 248, 255, 0.75); }
 .spark-attack-knob {
-  width: 38px; height: 38px; border-radius: 50%;
-  background: linear-gradient(180deg, #ff5f7e 0%, #a8244b 100%);
-  border: 2px solid rgba(255, 232, 238, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(180deg, #ff7086 0%, #bd2848 100%);
+  border: 2px solid rgba(255, 250, 240, 0.92);
   display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
 
-/* ===== MONITOR & CHAT LOG + TOAST ===== */
+/* ===== UNOBSTRUCTED BOTTOM-LEFT COLLAPSIBLE LOG ===== */
 .ro-log-win {
   position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left));
-  width: min(290px, calc(100vw - 24px)); background: rgba(11, 13, 30, 0.86);
-  border: 1px solid rgba(121, 184, 255, 0.42); color: #eef2ff; border-radius: 10px;
+  width: 230px; background: rgba(14, 22, 42, 0.68); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.28); color: #f0f5ff; border-radius: 10px;
   pointer-events: auto; overflow: hidden; z-index: 12;
 }
 .ro-monitor-row {
-  display: flex; align-items: center; gap: 6px; padding: 4px 8px;
-  background: rgba(7, 9, 22, 0.94); border-bottom: 1px solid rgba(121, 184, 255, 0.25);
-  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: 5px; padding: 3px 7px;
+  background: rgba(10, 16, 34, 0.78); border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.ro-mon-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.ro-mon-good { background: #3ce675; box-shadow: 0 0 5px #3ce675; }
-.ro-mon-fair { background: #ffcf4a; box-shadow: 0 0 5px #ffcf4a; }
-.ro-mon-poor { background: #ff5768; box-shadow: 0 0 5px #ff5768; }
-.ro-mon-idle { background: #5ee69c; box-shadow: 0 0 5px #5ee69c; }
-.ro-mon-offline { background: #9aa7bd; }
+.ro-log-chev { margin-left: auto; opacity: 0.75; font-size: 9px; }
+.ro-mon-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.ro-mon-good { background: #3ce675; } .ro-mon-fair { background: #ffcf4a; }
+.ro-mon-poor { background: #ff5768; } .ro-mon-idle { background: #5ee69c; } .ro-mon-offline { background: #9aa7bd; }
 .ro-mon-text { color: #e8f1ff; overflow: hidden; text-overflow: ellipsis; }
 .ro-mon-text-idle { color: #7ef7b4; }
-.ro-log-body { height: 64px; overflow-y: auto; padding: 5px 8px; font-size: 10px; line-height: 1.4; color: #cbd5f5; }
+.ro-log-body { height: 50px; overflow-y: auto; padding: 4px 7px; font-size: 9.5px; line-height: 1.38; color: #dbe6ff; }
 .ro-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spark-toast {
-  position: fixed; bottom: max(126px, calc(env(safe-area-inset-bottom) + 120px)); left: 50%; transform: translateX(-50%);
-  padding: 7px 16px; border-radius: 999px; z-index: 95; pointer-events: none;
-  background: rgba(13, 15, 36, 0.96); border: 1.5px solid #e8be55; color: #ffe594;
-  font-size: 12px; font-weight: 800; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.65);
+  position: fixed; bottom: max(124px, calc(env(safe-area-inset-bottom) + 116px)); left: 50%; transform: translateX(-50%);
+  padding: 6px 15px; border-radius: 999px; z-index: 95; pointer-events: none;
+  background: rgba(16, 26, 52, 0.9); border: 1.5px solid #ffd870; color: #fff0a8;
+  font-size: 11px; font-weight: 800; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   animation: spark-toast-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); white-space: nowrap;
 }
 
-/* ===== MOBILE PORTRAIT: LOWER-RIGHT THUMB HOTBAR + TOP-LEFT CHAT LOG ===== */
-@media (max-width: 720px) {
-  .spark-tl { max-width: calc(100vw - 134px); gap: 4px; }
-  .spark-hero-row { gap: 6px; }
-  .spark-portrait-wrap, .spark-xp-svg { width: 48px; height: 48px; }
-  .spark-portrait-inner { inset: 4px; }
-  .spark-lv-badge { min-width: 19px; height: 17px; font-size: 9px; bottom: -3px; }
-  .spark-vitals-col { min-width: 0; width: 100%; max-width: 192px; gap: 3px; padding-top: 1px; }
-  .spark-hero-name { font-size: 11px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .spark-bar { height: 13px; } .spark-bar-text { font-size: 9px; }
-  .spark-toggle-row { gap: 4px; } .spark-round-btn { width: 26px; height: 26px; }
-  .spark-quest-mini { max-width: 196px; font-size: 9px; padding: 2px 8px; }
-  .ro-minimap-win { width: 124px; }
-  .ro-minimap-title { font-size: 9px; }
-  .ro-minimap-canvas { width: 114px; height: 114px; margin: 4px; }
-  .ro-log-win {
-    top: calc(max(10px, env(safe-area-inset-top)) + 114px);
-    left: max(10px, env(safe-area-inset-left)); right: auto; bottom: auto;
-    width: min(214px, calc(100vw - 134px));
-  }
-  .ro-log-body { height: 34px; }
-  .spark-hotbar { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); right: max(8px, env(safe-area-inset-right)); gap: 7px; }
-  .spark-spell-col { gap: 6px; } .spark-hb-slot { width: 48px; height: 48px; }
-  .spark-hb-cancel, .spark-hb-dash, .spark-hb-jump, .spark-hb-hp, .spark-hb-mp { width: 42px; height: 42px; }
-  .spark-joystick { left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 88px; height: 88px; }
-  .spark-attack-stick {
-    right: calc(max(8px, env(safe-area-inset-right)) + 60px);
-    bottom: max(62px, calc(env(safe-area-inset-bottom) + 58px)); width: 74px; height: 74px;
-  }
-  .spark-toast { bottom: max(164px, calc(env(safe-area-inset-bottom) + 158px)); font-size: 11px; padding: 6px 14px; }
+/* ===== HIDE MINIMAP & QUEST CARD DURING 3D SHOWCASE (RO M STYLE) ===== */
+body.showcase-open .ro-minimap-win,
+body.showcase-open .spark-quest-mini {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
 }
 
-/* ===== MOBILE LANDSCAPE: COMPACT HORIZONTAL BOTTOM-RIGHT HOTBAR ===== */
+/* ===== MOBILE PORTRAIT (< 640px) ===== */
+@media (max-width: 639px) {
+  .spark-hero-row { gap: 6px; padding: 2px 8px 2px 2px; }
+  .spark-portrait-wrap, .spark-xp-svg { width: 46px; height: 46px; }
+  .spark-vitals-col { min-width: 118px; }
+  .spark-hero-name { font-size: 10px; max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spark-tr-nav { top: calc(max(10px, env(safe-area-inset-top)) + 60px); left: max(10px, env(safe-area-inset-left)); right: auto; gap: 5px; }
+  .spark-round-btn { width: 29px; height: 29px; }
+  .ro-minimap-win { width: 120px; }
+  .ro-minimap-title { font-size: 8.5px; }
+  .ro-minimap-canvas { width: 110px; height: 110px; }
+  .spark-quest-mini { top: calc(max(10px, env(safe-area-inset-top)) + 172px); max-width: 132px; font-size: 9px; padding: 3px 7px; }
+  .ro-log-win { width: 92px; bottom: max(14px, env(safe-area-inset-bottom)); }
+  .ro-log-win:not(.is-expanded) .ro-log-body { display: none; }
+  .ro-log-win.is-expanded { width: min(260px, calc(100vw - 24px)); z-index: 32; }
+  .spark-hb-slot { width: 44px; height: 44px; }
+  .spark-hb-quick { width: 35px; height: 35px; }
+  .spark-skill-row { gap: 6px; padding-right: 74px; }
+  .spark-quick-row { gap: 5px; padding-right: 74px; margin-bottom: 2px; }
+}
+
+/* ===== MOBILE LANDSCAPE (KEEP 2-ROW RIGHT-THUMB CLUSTER, NEVER 9-IN-A-ROW) ===== */
 @media (orientation: landscape) and (max-height: 500px) {
-  .ro-minimap-win { width: 102px; } .ro-minimap-canvas { width: 92px; height: 92px; }
-  .spark-hotbar {
-    top: auto; right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom));
-    flex-direction: row; align-items: flex-end; gap: 6px;
-  }
-  .spark-spell-col { flex-direction: row; gap: 5px; } .spark-action-row { gap: 5px; }
-  .spark-hb-slot { width: 40px; height: 40px; }
-  .spark-hb-cancel, .spark-hb-dash, .spark-hb-jump, .spark-hb-hp, .spark-hb-mp { width: 38px; height: 38px; }
-  .spark-joystick { left: max(10px, env(safe-area-inset-left)); bottom: 12px; width: 76px; height: 76px; }
-  .spark-attack-stick { right: max(12px, env(safe-area-inset-right)); bottom: 60px; width: 66px; height: 66px; }
-  .spark-attack-knob { width: 32px; height: 32px; }
-  .ro-log-win { top: auto; left: 96px; right: auto; width: 206px; bottom: 10px; }
-  .ro-log-body { height: 26px; }
+  .ro-minimap-win { width: 112px; }
+  .ro-minimap-title { font-size: 8.5px; }
+  .ro-minimap-canvas { width: 102px; height: 102px; }
+  .spark-tr-nav { top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 120px); gap: 5px; }
+  .spark-round-btn { width: 30px; height: 30px; }
+  .spark-quest-mini { top: calc(max(10px, env(safe-area-inset-top)) + 166px); max-width: 126px; font-size: 9px; }
+  .spark-hotbar { gap: 7px; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .spark-hb-slot { width: 42px; height: 42px; }
+  .spark-hb-quick { width: 35px; height: 35px; border-radius: 9px; }
+  .spark-skill-row { gap: 6px; padding-right: 70px; }
+  .spark-quick-row { gap: 5px; padding-right: 70px; }
+  .spark-attack-stick { width: 62px; height: 62px; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .spark-attack-knob { width: 30px; height: 30px; }
+  .ro-log-win { width: 224px; bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
+  .ro-log-body { height: 42px; }
 }

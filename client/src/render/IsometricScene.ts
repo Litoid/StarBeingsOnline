@@ -43,6 +43,9 @@ export class IsometricScene {
   private onCancelAim: (() => void) | null = null;
   private onFootstep: ((isRun: boolean) => void) | null = null;
   private hitTestEntity: ((sx: number, sy: number) => ClientEntity | null) | null = null;
+  private onFloatDpadStart: ((pointerId: number, clientX: number, clientY: number) => void) | null = null;
+  private onFloatDpadMove: ((pointerId: number, clientX: number, clientY: number) => void) | null = null;
+  private onFloatDpadEnd: ((pointerId: number) => void) | null = null;
 
   private rafId = 0;
   private lastFrameMs = 0;
@@ -82,8 +85,8 @@ export class IsometricScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMapping = THREE.LinearToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
 
     this.threeScene = new THREE.Scene();
     this.proj = new IsoProjection();
@@ -119,6 +122,9 @@ export class IsometricScene {
       onCancelAim: () => {
         if (this.onCancelAim) this.onCancelAim();
       },
+      onFloatDpadStart: (pid, cx, cy) => this.onFloatDpadStart?.(pid, cx, cy),
+      onFloatDpadMove: (pid, cx, cy) => this.onFloatDpadMove?.(pid, cx, cy),
+      onFloatDpadEnd: (pid) => this.onFloatDpadEnd?.(pid),
     });
   }
 
@@ -128,6 +134,16 @@ export class IsometricScene {
   setCancelAimHandler(cb: () => void): void { this.onCancelAim = cb; }
   setFootstepHandler(cb: (isRun: boolean) => void): void { this.onFootstep = cb; }
   setEntityHitTester(cb: (sx: number, sy: number) => ClientEntity | null): void { this.hitTestEntity = cb; }
+  setFloatingDpadHandler(
+    onStart: (pointerId: number, clientX: number, clientY: number) => void,
+    onMove: (pointerId: number, clientX: number, clientY: number) => void,
+    onEnd: (pointerId: number) => void,
+  ): void {
+    this.onFloatDpadStart = onStart;
+    this.onFloatDpadMove = onMove;
+    this.onFloatDpadEnd = onEnd;
+  }
+  setShowcaseMode(enabled: boolean): void { this.proj.setShowcaseMode(enabled); }
   rotateCamera(deltaRad: number): void { this.proj.orbitYaw(deltaRad); }
 
   snapCamera(tx: number, ty: number): void {

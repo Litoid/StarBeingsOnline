@@ -31,6 +31,8 @@ export class IsoProjection {
   private sinYaw = Math.sin(Math.PI / 4);
   private readonly baseDist = 17.5;
   private readonly pitchRad = 0.78;
+  private showcaseFactor = 0;
+  private showcaseTarget = 0;
   private readonly scratchVec = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -38,8 +40,16 @@ export class IsoProjection {
   private readonly ndc = new THREE.Vector2();
 
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.5, 220);
+    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.5, 240);
     this.updateCamera(0, 0);
+  }
+
+  setShowcaseMode(enabled: boolean): void {
+    this.showcaseTarget = enabled ? 1 : 0;
+  }
+
+  isShowcaseActive(): boolean {
+    return this.showcaseTarget > 0.5 || this.showcaseFactor > 0.2;
   }
 
   setViewport(width: number, height: number): void {
@@ -80,19 +90,35 @@ export class IsoProjection {
   }
 
   followTarget(targetX: number, targetY: number, dtSec: number): void {
-    const t = 1 - Math.exp(-9 * Math.max(0.001, dtSec));
+    const clampedDt = Math.max(0.001, dtSec);
+    const t = 1 - Math.exp(-9 * clampedDt);
     this.camX += (targetX - this.camX) * t;
     this.camY += (targetY - this.camY) * t;
+    const st = 1 - Math.exp(-7.5 * clampedDt);
+    this.showcaseFactor += (this.showcaseTarget - this.showcaseFactor) * st;
+    if (Math.abs(this.showcaseFactor - this.showcaseTarget) < 0.002) {
+      this.showcaseFactor = this.showcaseTarget;
+    }
   }
 
   updateCamera(shakeX = 0, shakeY = 0): void {
-    const portraitPull = this.viewportW < this.viewportH ? 1.24 : 1.0;
-    const radius = (this.baseDist / this.zoom) * portraitPull;
-    const horiz = Math.cos(this.pitchRad) * radius;
-    const height = Math.sin(this.pitchRad) * radius;
-    const tx = this.camX + shakeX * this.cosYaw;
-    const tz = this.camY - shakeX * this.sinYaw;
-    const ty = 0.55 + shakeY;
+    const isPortrait = this.viewportW < this.viewportH;
+    const portraitPull = isPortrait ? 1.24 : 1.0;
+    const playRadius = (this.baseDist / this.zoom) * portraitPull;
+    const f = this.showcaseFactor;
+
+    const showcaseRadius = this.viewportW < 640 ? 6.2 : 5.4;
+    const radius = playRadius + (showcaseRadius - playRadius) * f;
+    const pitch = this.pitchRad + (0.24 - this.pitchRad) * f;
+    const horiz = Math.cos(pitch) * radius;
+    const height = Math.sin(pitch) * radius + (0.72 * f);
+
+    const isWideShowcase = this.viewportW >= 640;
+    const rightShift = isWideShowcase ? 1.12 * f : 0;
+    const tx = this.camX + rightShift * this.cosYaw + shakeX * this.cosYaw;
+    const tz = this.camY - rightShift * this.sinYaw - shakeX * this.sinYaw;
+    const baseTy = isWideShowcase ? 0.95 : 0.55;
+    const ty = 0.55 + (baseTy - 0.55) * f + shakeY;
 
     this.camera.position.set(
       tx + this.sinYaw * horiz,

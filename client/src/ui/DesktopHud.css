@@ -32,44 +32,41 @@ body.mode-desktop .spark-hotbar {
   gap: 10px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(10, 14, 32, 0.86);
-  border: 1.5px solid rgba(121, 184, 255, 0.45);
+  background: rgba(14, 24, 48, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
   backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 26px rgba(10, 20, 44, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-body.mode-desktop .spark-spell-wrap {
+body.mode-desktop .spark-skill-row {
+  order: 1;
   gap: 8px;
+  padding-right: 0;
 }
 
-body.mode-desktop .spark-spell-col {
-  flex-direction: row;
+body.mode-desktop .spark-quick-row {
+  order: 2;
   gap: 8px;
-}
-
-body.mode-desktop .spark-action-row {
-  gap: 8px;
+  padding-right: 0;
   padding-left: 10px;
-  border-left: 1px solid rgba(145, 175, 255, 0.28);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 body.mode-desktop .spark-hb-slot {
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
 }
 
-body.mode-desktop .spark-hb-dash,
-body.mode-desktop .spark-hb-jump,
-body.mode-desktop .spark-hb-hp,
-body.mode-desktop .spark-hb-mp {
-  width: 44px;
-  height: 44px;
+body.mode-desktop .spark-hb-quick {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
 }
 
 body.mode-desktop .spark-hb-slot:hover {
   transform: translateY(-2px) scale(1.06);
-  border-color: #bfe8ff;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 16px rgba(94, 214, 255, 0.55);
+  border-color: #fff2a8;
+  box-shadow: 0 6px 18px rgba(10, 20, 44, 0.45), 0 0 14px rgba(118, 224, 255, 0.65);
 }
 
 body.mode-desktop .spark-hb-key {
@@ -86,9 +83,9 @@ body.mode-desktop .spark-hb-key {
 
 body.mode-desktop .spark-round-btn:hover {
   transform: translateY(-1px) scale(1.08);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 12px rgba(121, 184, 255, 0.55);
+  box-shadow: 0 4px 12px rgba(16, 36, 80, 0.35), 0 0 10px rgba(96, 174, 255, 0.55);
 }
 
 body.mode-desktop .spark-toast {
-  bottom: 92px;
+  bottom: 88px;
 }

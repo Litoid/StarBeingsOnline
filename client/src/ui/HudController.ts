@@ -42,6 +42,7 @@ export interface HudCallbacks {
   onSetSavePoint?: () => void;
   onSendChatEmote?: (emoteId: number, text: string) => void;
   onSetVolume?: (vol: number) => void;
+  onShowcaseChange?: (active: boolean) => void;
 }
 
 export class HudController {
@@ -66,6 +67,7 @@ export class HudController {
   private art: SparkArtProvider = {};
   private itemIcons: Record<number, string> = {};
   private muted = false;
+  private lastShowcaseActive = false;
   private readonly logLines: string[] = [];
   private mounted = false;
 
@@ -120,12 +122,20 @@ export class HudController {
       },
       onInteract: (entityId) => this.callbacks.onInteract?.(entityId),
     });
-    this.statsWin = new StatsWindow(this.store, (dStr, dAgi, dVit, dInt, dDex, dLuk) => {
-      this.callbacks.onAllocStats?.(dStr, dAgi, dVit, dInt, dDex, dLuk);
-    });
-    this.invWin = new InventoryWindow(this.store, (invSlot, action) => {
-      this.callbacks.onUseItem?.(invSlot, action);
-    });
+    this.statsWin = new StatsWindow(
+      this.store,
+      (dStr, dAgi, dVit, dInt, dDex, dLuk) => {
+        this.callbacks.onAllocStats?.(dStr, dAgi, dVit, dInt, dDex, dLuk);
+      },
+      () => this.syncShowcase(),
+    );
+    this.invWin = new InventoryWindow(
+      this.store,
+      (invSlot, action) => {
+        this.callbacks.onUseItem?.(invSlot, action);
+      },
+      () => this.syncShowcase(),
+    );
     this.spellWin = new SpellbookWindow(this.store, (subOp, spellId, hotbarSlot) => {
       this.callbacks.onSpellbookOp?.(subOp, spellId, hotbarSlot);
     });
@@ -143,10 +153,19 @@ export class HudController {
       onTestGhostIdle: () => this.callbacks.onTestGhostIdle(),
     });
     this.log = buildLogWindow();
-    this.log.root.querySelector('.ro-monitor-row')?.addEventListener('click', () => this.toggleLog());
+    const monRow = this.log.root.querySelector('.ro-monitor-row');
+    if (monRow) {
+      const chev = document.createElement('span');
+      chev.className = 'ro-log-chev';
+      chev.textContent = '▾';
+      monRow.appendChild(chev);
+      monRow.addEventListener('click', () => this.toggleLog());
+    }
 
     rootEl.append(
       this.topLeft.root,
+      this.topLeft.navBarEl,
+      this.topLeft.questMiniEl,
       this.minimap.root,
       this.hotbar.root,
       this.log.root,
@@ -198,6 +217,19 @@ export class HudController {
     this.questWinEl.append(hdr, body);
   }
 
+  private syncShowcase(): void {
+    const invOpen = !!this.invWin && !this.invWin.root.classList.contains('ro-hidden');
+    const statsOpen = !!this.statsWin && !this.statsWin.root.classList.contains('ro-hidden');
+    const active = invOpen || statsOpen;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('showcase-open', active);
+    }
+    if (active !== this.lastShowcaseActive) {
+      this.lastShowcaseActive = active;
+      this.callbacks.onShowcaseChange?.(active);
+    }
+  }
+
   handleEscapeKey(): void {
     if (!this.mounted) return;
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -209,6 +241,7 @@ export class HudController {
       }
     }
     if (this.social.closeAll()) closedAny = true;
+    this.syncShowcase();
     if (!closedAny) this.toggleSettings();
   }
 
@@ -250,33 +283,47 @@ export class HudController {
     const opening = this.invWin?.root.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.invWin?.root);
     this.invWin?.toggle();
+    this.syncShowcase();
   }
   toggleStats(): void {
     const opening = this.statsWin?.root.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.statsWin?.root);
     this.statsWin?.toggle();
+    this.syncShowcase();
   }
   toggleSpellbook(): void {
     const opening = this.spellWin?.root.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.spellWin?.root);
     this.spellWin?.toggle();
+    this.syncShowcase();
   }
   toggleQuests(): void {
     const opening = this.questWinEl?.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.questWinEl);
     this.questWinEl?.classList.toggle('ro-hidden');
+    this.syncShowcase();
   }
   toggleEmotes(): void { this.social?.toggleEmotes(); }
   toggleSettings(): void {
     const opening = this.social?.settingsEl.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.social?.settingsEl);
     this.social?.toggleSettings();
+    this.syncShowcase();
   }
   toggleMinimap(): void { this.minimap?.toggleCollapse(); }
-  toggleLog(): void { this.log?.bodyEl.classList.toggle('ro-hidden'); }
+  toggleLog(): void {
+    if (!this.log) return;
+    const isPortrait = window.innerWidth < 600;
+    if (isPortrait) {
+      this.log.root.classList.toggle('is-expanded');
+    } else {
+      this.log.bodyEl.classList.toggle('ro-hidden');
+    }
+  }
   openWarpModal(): void {
     this.closeOtherCenterModals(this.social?.warpEl);
     this.social?.openWarpModal();
+    this.syncShowcase();
   }
   showToast(message: string, durationMs = 2400): void { this.social?.showToast(message, durationMs); }
   getNearbyInteractEntityId(): number { return this.hotbar?.getNearbyInteractEntityId() ?? 0; }
@@ -319,6 +366,7 @@ export class HudController {
     this.statsWin.update();
     this.invWin.update();
     this.spellWin.update();
+    this.syncShowcase();
     const qSpec = getQuestStageSpec(this.store.questStage);
     const goal = this.store.questGoal > 0 ? this.store.questGoal : qSpec.goal;
     const prog = Math.min(this.store.questProgress, goal);

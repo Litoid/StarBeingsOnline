@@ -231,6 +231,7 @@ async function bootstrap(): Promise<void> {
       }
     },
     onSetVolume: (vol) => sound.setVolume(vol),
+    onShowcaseChange: (active) => scene.setShowcaseMode(active),
     onTestGhostIdle: () => { if (ghostController?.triggerGhostIdleNow()) hud?.appendLog('Requesting Ghost-Idle park...'); },
     onToggleMute: () => { const muted = sound.toggleMute(); hud?.setMuted(muted); return muted; },
     onRequestRespawn: () => { recordActivity(); transport?.sendRespawn(); },
@@ -282,6 +283,11 @@ async function bootstrap(): Promise<void> {
     },
   });
   joystick.mount(hudLayer);
+  scene.setFloatingDpadHandler(
+    (pid, cx, cy) => joystick.beginFloating(pid, cx, cy),
+    (pid, cx, cy) => joystick.moveFloating(pid, cx, cy),
+    (pid) => joystick.endFloating(pid),
+  );
 
   let nextStickAttackMs = 0;
   const attackStick = new AttackJoystick({

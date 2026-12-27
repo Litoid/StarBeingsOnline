@@ -12,13 +12,16 @@ export interface SceneInputCallbacks {
   onAimMove?: (tx: number, ty: number) => void;
   onAimConfirm?: (sx: number, sy: number, tile: TileCoord, entity: ClientEntity | null) => void;
   onCancelAim?: () => void;
+  onFloatDpadStart?: (pointerId: number, clientX: number, clientY: number) => void;
+  onFloatDpadMove?: (pointerId: number, clientX: number, clientY: number) => void;
+  onFloatDpadEnd?: (pointerId: number) => void;
 }
 
 const DOUBLE_TAP_WINDOW_MS = 320;
 const DOUBLE_TAP_MAX_DIST_PX = 32;
 const HOLD_MOVE_INTERVAL_MS = 140;
 
-// ===== SCENE INPUT (DESKTOP DIRECT-CLICK + HOLD-MOVE / MOBILE 2-TAP + PINCH) =====
+// ===== SCENE INPUT (DESKTOP DIRECT-CLICK + HOLD-MOVE / MOBILE FLOATING D-PAD + PINCH) =====
 export function bindSceneInputs(
   canvas: HTMLCanvasElement,
   proj: IsoProjection,
@@ -30,6 +33,7 @@ export function bindSceneInputs(
   let lastDragX = 0;
   const activePointers = new Map<number, { x: number; y: number }>();
   let pointerDownPos: { x: number; y: number } | null = null;
+  let pointerDownClient = { x: 0, y: 0 };
   let pointerMoved = false;
   let aimHolding = false;
   let leftHoldMoveActive = false;
@@ -40,6 +44,17 @@ export function bindSceneInputs(
   let lastTapAtMs = 0;
   let lastTapX = 0;
   let lastTapY = 0;
+  let floatDpadPointerId: number | null = null;
+  let floatDpadActive = false;
+
+  const endFloatDpad = (): void => {
+    if (floatDpadPointerId !== null) {
+      const pid = floatDpadPointerId;
+      floatDpadPointerId = null;
+      floatDpadActive = false;
+      callbacks.onFloatDpadEnd?.(pid);
+    }
+  };
 
   window.addEventListener('resize', () => callbacks.onResize());
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -75,6 +90,7 @@ export function bindSceneInputs(
 
     if (activePointers.size === 1) {
       pointerDownPos = { x: sx, y: sy };
+      pointerDownClient = { x: ev.clientX, y: ev.clientY };
       pointerMoved = false;
       const isMouseDesktop = ev.pointerType === 'mouse' && !isMobileMode();
       if (callbacks.isAimingSpell?.()) {
@@ -90,8 +106,19 @@ export function bindSceneInputs(
           const tile = proj.screenToClampedTile(sx, sy);
           callbacks.onTap(sx, sy, tile, null, 2);
         }
+      } else if (isMobileMode() && sx < rect.width * 0.48 && callbacks.onFloatDpadStart) {
+        // Spawn floating left D-pad immediately on open ground; delay if tapping an entity so quick taps still work
+        floatDpadPointerId = ev.pointerId;
+        const entity = callbacks.hitTestEntity(sx, sy);
+        if (!entity) {
+          floatDpadActive = true;
+          callbacks.onFloatDpadStart(ev.pointerId, ev.clientX, ev.clientY);
+        } else {
+          floatDpadActive = false;
+        }
       }
     } else if (activePointers.size === 2) {
+      endFloatDpad();
       aimHolding = false;
       leftHoldMoveActive = false;
       pointerMoved = true;
@@ -133,6 +160,18 @@ export function bindSceneInputs(
         callbacks.onAimMove?.(tile.tx, tile.ty);
         return;
       }
+      if (ev.pointerId === floatDpadPointerId) {
+        const movedDist = pointerDownPos ? Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y) : 0;
+        if (!floatDpadActive && movedDist > 8) {
+          floatDpadActive = true;
+          callbacks.onFloatDpadStart?.(ev.pointerId, pointerDownClient.x, pointerDownClient.y);
+        }
+        if (movedDist > 8) pointerMoved = true;
+        if (floatDpadActive) {
+          callbacks.onFloatDpadMove?.(ev.pointerId, ev.clientX, ev.clientY);
+          return;
+        }
+      }
       if (pointerDownPos && Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y) > 8) {
         pointerMoved = true;
       }
@@ -154,6 +193,7 @@ export function bindSceneInputs(
       return;
     }
     leftHoldMoveActive = false;
+    if (ev.pointerId === floatDpadPointerId) endFloatDpad();
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
@@ -183,7 +223,6 @@ export function bindSceneInputs(
       const entity = callbacks.hitTestEntity(sx, sy);
       const isMouseDesktop = ev.pointerType === 'mouse' && !isMobileMode();
       if (isMouseDesktop) {
-        // Desktop: single click immediately acts (no mobile double-tap barrier)
         if (entity) callbacks.onTap(sx, sy, tile, entity, 2);
         return;
       }
@@ -197,6 +236,7 @@ export function bindSceneInputs(
       callbacks.onTap(sx, sy, tile, entity, isDouble ? 2 : 1);
     }
     if (activePointers.size === 0) {
+      endFloatDpad();
       aimHolding = false;
       pointerDownPos = null;
       pointerMoved = false;

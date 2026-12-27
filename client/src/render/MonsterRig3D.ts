@@ -1,6 +1,8 @@
 // made by alienGraphs | client/src/render/MonsterRig3D.ts
 import { ENTITY_ANIM_STATE, MONSTER_ARCHETYPE, NPC_KIND } from '@rpg/shared';
+import { buildAnimeNpc3D } from './NpcRigBuilder.js';
 import { THREE, createContactShadowTexture, damp, flashMaterialGroup, shortestAngleLerp } from './ThreeTypes.js';
+import { addToonOutline, makeToonMat } from './ToonMaterials.js';
 
 export interface MobPoseInput {
   wx: number;
@@ -12,7 +14,7 @@ export interface MobPoseInput {
   dead: boolean;
 }
 
-// ===== ARTICULATED 3D MONSTER & NPC RIGS =====
+// ===== CEL-SHADED ARTICULATED 3D MONSTER & ANIME NPC RIGS =====
 export class MonsterRig3D {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
@@ -47,7 +49,7 @@ export class MonsterRig3D {
     this.shadow.position.y = 0.025;
     this.root.add(this.shadow, this.body);
 
-    if (isNpcFlag) this.buildNpc(kind === NPC_KIND.HEALER);
+    if (isNpcFlag) buildAnimeNpc3D(kind === NPC_KIND.HEALER, this.body, this.orbitals);
     else if (this.isSlime) this.buildSlime(kind);
     else if (this.isCrawler) this.buildCrawler();
     else if (this.isPod) this.buildHivePod();
@@ -56,33 +58,65 @@ export class MonsterRig3D {
   }
 
   private buildSlime(arch: number): void {
-    const hex = arch === MONSTER_ARCHETYPE.DROPS ? 0xffa64a : arch === MONSTER_ARCHETYPE.POPORING ? 0x52db7a : 0xff8bb8;
-    const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.92 });
-    const jelly = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 14), mat);
-    jelly.scale.set(1.05, 0.88, 1.0); jelly.position.y = 0.36; jelly.castShadow = true;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 10), mat);
-    tip.position.y = 0.82;
+    const isDrops = arch === MONSTER_ARCHETYPE.DROPS;
+    const isPopo = arch === MONSTER_ARCHETYPE.POPORING;
+    const hex = isDrops ? 0xffa64a : isPopo ? 0x56df82 : 0xff8bb8;
+    const ink = isDrops ? 0x5a2e10 : isPopo ? 0x164a28 : 0x5a2240;
+
+    // Authentic RO teardrop LatheGeometry slime body
+    const pts = [
+      new THREE.Vector2(0.0, 0.02), new THREE.Vector2(0.32, 0.03),
+      new THREE.Vector2(0.49, 0.16), new THREE.Vector2(0.51, 0.34),
+      new THREE.Vector2(0.42, 0.54), new THREE.Vector2(0.24, 0.7),
+      new THREE.Vector2(0.09, 0.82), new THREE.Vector2(0.0, 0.9),
+    ];
+    const jelly = new THREE.Mesh(
+      new THREE.LatheGeometry(pts, 20),
+      makeToonMat(hex, { transparent: true, opacity: 0.93 }),
+    );
+    jelly.castShadow = true;
+    addToonOutline(jelly, 1.055, ink);
+
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x261422 });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat); eyeL.position.set(-0.15, 0.42, 0.4);
-    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat); eyeR.position.set(0.15, 0.42, 0.4);
-    const blushMat = new THREE.MeshBasicMaterial({ color: 0xff4f86 });
-    const bL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), blushMat); bL.scale.set(1.4, 0.55, 0.5); bL.position.set(-0.24, 0.34, 0.38);
-    const bR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), blushMat); bR.scale.set(1.4, 0.55, 0.5); bR.position.set(0.24, 0.34, 0.38);
-    const sheen = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
-    sheen.scale.set(1.2, 0.65, 0.45); sheen.position.set(-0.18, 0.62, 0.28);
-    this.body.add(jelly, tip, eyeL, eyeR, bL, bR, sheen);
+    const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for (const side of [-1, 1] as const) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), eyeMat);
+      eye.position.set(side * 0.15, 0.36, 0.45);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), glintMat);
+      glint.position.set(side * 0.15 - 0.018, 0.382, 0.495);
+      const blush = new THREE.Mesh(new THREE.SphereGeometry(0.052, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff5a8e }));
+      blush.scale.set(1.45, 0.52, 0.42);
+      blush.position.set(side * 0.25, 0.29, 0.4);
+      this.body.add(eye, glint, blush);
+    }
+    // Cute curved smile
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI), eyeMat);
+    smile.position.set(0, 0.31, 0.47);
+    smile.rotation.z = Math.PI;
+    // Glossy specular sheen
+    const sheen = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 }),
+    );
+    sheen.scale.set(1.25, 0.58, 0.4);
+    sheen.position.set(-0.18, 0.56, 0.28);
+    sheen.rotation.set(-0.35, -0.35, 0.4);
+    this.body.add(jelly, smile, sheen);
   }
 
   private buildCrawler(): void {
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x5c3e96, roughness: 0.38, metalness: 0.25 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x3c2766, roughness: 0.6 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff66cc });
-    const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), shellMat);
-    thorax.scale.set(0.95, 0.55, 1.35); thorax.position.y = 0.46; thorax.castShadow = true;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.72), darkMat);
-    plate.position.set(0, 0.62, -0.05);
-    const dorsalStrip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.66), eyeMat);
-    dorsalStrip.position.set(0, 0.71, -0.05);
+    const ink = 0x24143e;
+    const shellMat = makeToonMat(0x7050b8);
+    const darkMat = makeToonMat(0x493080);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff6ee0 });
+    const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), shellMat);
+    thorax.scale.set(0.95, 0.56, 1.35); thorax.position.y = 0.46; thorax.castShadow = true;
+    addToonOutline(thorax, 1.055, ink);
+    const plate = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 8), darkMat);
+    plate.scale.set(1.0, 0.45, 1.18); plate.position.set(0, 0.64, -0.05);
+    addToonOutline(plate, 1.055, ink);
+    const dorsalStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.6), eyeMat);
+    dorsalStrip.position.set(0, 0.78, -0.05);
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat); eyeL.position.set(-0.17, 0.48, 0.54);
     const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat); eyeR.position.set(0.17, 0.48, 0.54);
     const mL = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 6), eyeMat); mL.position.set(-0.18, 0.36, 0.66); mL.rotation.x = Math.PI * 0.5;
@@ -92,11 +126,18 @@ export class MonsterRig3D {
     for (let side = -1; side <= 1; side += 2) {
       for (let i = 0; i < 3; i++) {
         const pivot = new THREE.Group();
-        pivot.position.set(side * 0.38, 0.38, 0.28 - i * 0.28);
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.08), darkMat);
-        seg.position.set(side * 0.22, -0.1, 0);
-        seg.rotation.z = side * -0.58; seg.castShadow = true;
-        pivot.add(seg);
+        pivot.position.set(side * 0.28, 0.4, 0.26 - i * 0.26);
+        const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.32, 6), darkMat);
+        femur.position.set(side * 0.14, 0.04, 0);
+        femur.rotation.z = side * -1.32;
+        femur.castShadow = true;
+        addToonOutline(femur, 1.07, ink);
+        const tibia = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.022, 0.44, 6), darkMat);
+        tibia.position.set(side * 0.36, -0.14, 0);
+        tibia.rotation.z = side * -0.34;
+        tibia.castShadow = true;
+        addToonOutline(tibia, 1.07, ink);
+        pivot.add(femur, tibia);
         this.limbs.push(pivot);
         this.body.add(pivot);
       }
@@ -104,99 +145,84 @@ export class MonsterRig3D {
   }
 
   private buildGunner(): void {
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x564994, metalness: 0.42, roughness: 0.38 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2c244a, roughness: 0.65 });
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x9aa8cc, metalness: 0.55, roughness: 0.3 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0x5ef0ff, emissive: 0x26d0ff, emissiveIntensity: 1.5 });
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.34), armorMat);
-    torso.position.y = 0.94; torso.castShadow = true;
+    const ink = 0x1e1836;
+    const armorMat = makeToonMat(0x6355b0);
+    const darkMat = makeToonMat(0x3a2f63);
+    const padMat = makeToonMat(0xb2c2e6);
+    const visorMat = makeToonMat(0x6ef4ff, { emissive: 0x26d0ff, emissiveIntensity: 1.2 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.62, 10), armorMat);
+    torso.scale.set(1.08, 1.0, 0.72); torso.position.y = 0.94; torso.castShadow = true;
+    addToonOutline(torso, 1.055, ink);
     const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), visorMat);
-    chestCore.position.set(0, 1.0, 0.19);
-    const padL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.32), padMat); padL.position.set(-0.34, 1.16, 0); padL.castShadow = true;
-    const padR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.32), padMat); padR.position.set(0.34, 1.16, 0); padR.castShadow = true;
-    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), armorMat);
+    chestCore.position.set(0, 1.0, 0.21);
+    const padL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), padMat); padL.position.set(-0.32, 1.15, 0); padL.castShadow = true;
+    addToonOutline(padL, 1.06, ink);
+    const padR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), padMat); padR.position.set(0.32, 1.15, 0); padR.castShadow = true;
+    addToonOutline(padR, 1.06, ink);
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 12), armorMat);
     helm.position.y = 1.48; helm.castShadow = true;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.14), visorMat);
+    addToonOutline(helm, 1.055, ink);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.095, 0.14), visorMat);
     visor.position.set(0, 1.48, 0.22);
     this.body.add(torso, chestCore, padL, padR, helm, visor);
 
     for (const side of [-1, 1]) {
-      const leg = new THREE.Group(); leg.position.set(side * 0.16, 0.62, 0);
-      const lm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.2), darkMat);
-      lm.position.y = -0.29; lm.castShadow = true;
+      const leg = new THREE.Group(); leg.position.set(side * 0.15, 0.64, 0);
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.6, 8), darkMat);
+      lm.position.y = -0.3; lm.castShadow = true;
+      addToonOutline(lm, 1.06, ink);
       leg.add(lm); this.limbs.push(leg); this.body.add(leg);
     }
     const riflePivot = new THREE.Group(); riflePivot.position.set(0.32, 1.0, 0.1);
-    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.78), new THREE.MeshStandardMaterial({ color: 0x627391, metalness: 0.7 }));
-    rifle.position.set(0, 0, 0.35); rifle.castShadow = true;
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff4f72 }));
+    const rifle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.78, 8), makeToonMat(0x7c8fb0));
+    rifle.rotation.x = Math.PI * 0.5; rifle.position.set(0, 0, 0.35); rifle.castShadow = true;
+    addToonOutline(rifle, 1.06, ink);
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5a7a }));
     muzzle.position.set(0, 0, 0.78);
     riflePivot.add(rifle, muzzle); this.limbs.push(riflePivot); this.body.add(riflePivot);
   }
 
   private buildHivePod(): void {
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.62, 1.15, 10), new THREE.MeshStandardMaterial({ color: 0x4f205c, roughness: 0.55 }));
-    outer.position.y = 0.58; outer.castShadow = true;
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 1), new THREE.MeshStandardMaterial({ color: 0xf270e0, emissive: 0xd938c0, emissiveIntensity: 1.2 }));
-    core.position.y = 1.22;
+    const ink = 0x260c30;
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.62, 1.12, 12), makeToonMat(0x6d3080));
+    outer.position.y = 0.56; outer.castShadow = true;
+    addToonOutline(outer, 1.05, ink);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 1), makeToonMat(0xf580e8, { emissive: 0xd938c0, emissiveIntensity: 1.0 }));
+    core.position.y = 1.24;
+    addToonOutline(core, 1.055, ink);
     this.orbitals.push(core);
     this.body.add(outer, core);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      const tendril = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 6), new THREE.MeshStandardMaterial({ color: 0x361442 }));
+      const tendril = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 7), makeToonMat(0x4a1d59));
       tendril.position.set(Math.cos(a) * 0.52, 0.25, Math.sin(a) * 0.52);
       tendril.rotation.z = -Math.cos(a) * 0.7; tendril.rotation.x = Math.sin(a) * 0.7;
+      addToonOutline(tendril, 1.06, ink);
       this.limbs.push(tendril); this.body.add(tendril);
     }
   }
 
   private buildVoidWeaver(): void {
-    const coreMat = new THREE.MeshStandardMaterial({ color: 0x381366, emissive: 0x8f2eff, emissiveIntensity: 0.9, roughness: 0.2 });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), coreMat);
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.88, 0),
+      makeToonMat(0x5d28a6, { emissive: 0x9b3eff, emissiveIntensity: 0.9 }),
+    );
     core.position.y = 1.7; core.castShadow = true;
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshBasicMaterial({ color: 0x8af8ff }));
+    addToonOutline(core, 1.05, 0x1b0b33);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshBasicMaterial({ color: 0x96f8ff }));
     eye.position.set(0, 1.72, 0.65);
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.08, 8, 36), new THREE.MeshBasicMaterial({ color: 0xb866ff }));
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.08, 8, 36), new THREE.MeshBasicMaterial({ color: 0xc878ff }));
     ring1.position.y = 1.7; ring1.rotation.x = 0.6;
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0x62f0ff }));
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0x6ef2ff }));
     ring2.position.y = 1.7; ring2.rotation.y = 0.8;
     this.orbitals.push(ring1, ring2);
     for (let i = 0; i < 4; i++) {
-      const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0xd496ff, emissive: 0xa44aff, emissiveIntensity: 1.0 }));
+      const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), makeToonMat(0xdc9eff, { emissive: 0xa44aff, emissiveIntensity: 1.0 }));
+      addToonOutline(sh, 1.06, 0x1b0b33);
       this.orbitals.push(sh);
       this.body.add(sh);
     }
     this.body.add(core, eye, ring1, ring2);
-  }
-
-  private buildNpc(isHealer: boolean): void {
-    const robeMat = new THREE.MeshStandardMaterial({ color: isHealer ? 0xe4f5ff : 0x3a4a9e, roughness: 0.55 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: isHealer ? 0x4ef0b4 : 0x62e8ff, emissive: isHealer ? 0x28c488 : 0x28b8e6, emissiveIntensity: 0.7 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe2c9, roughness: 0.6 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x241838 });
-    const cheekMat = new THREE.MeshBasicMaterial({ color: 0xff9fb2 });
-    const dress = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.15, 12), robeMat); dress.position.y = 0.58; dress.castShadow = true;
-    const shoulders = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.3), robeMat); shoulders.position.y = 0.98; shoulders.castShadow = true;
-    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.38, 8), robeMat); armL.position.set(-0.3, 0.82, 0.04); armL.rotation.z = 0.32;
-    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.38, 8), robeMat); armR.position.set(0.3, 0.82, 0.04); armR.rotation.z = -0.32;
-    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 16), trimMat); trim.rotation.x = Math.PI * 0.5; trim.position.y = 0.3;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12), skinMat); head.position.y = 1.3; head.castShadow = true;
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat); eyeL.position.set(-0.08, 1.3, 0.22);
-    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat); eyeR.position.set(0.08, 1.3, 0.22);
-    const chL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), cheekMat); chL.scale.set(1.2, 0.55, 0.4); chL.position.set(-0.13, 1.24, 0.21);
-    const chR = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), cheekMat); chR.scale.set(1.2, 0.55, 0.4); chR.position.set(0.13, 1.24, 0.21);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: isHealer ? 0x70d8b8 : 0x869eff }));
-    hair.position.set(0, 1.34, -0.02);
-    const halo = isHealer
-      ? new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.12), trimMat)
-      : new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), trimMat);
-    halo.position.y = 1.98;
-    if (isHealer) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.12), trimMat);
-      halo.add(bar);
-    }
-    this.orbitals.push(halo);
-    this.body.add(dress, shoulders, armL, armR, trim, head, eyeL, eyeR, chL, chR, hair, halo);
   }
 
   update(pose: MobPoseInput, dtSec: number, nowSec: number): void {
@@ -224,8 +250,7 @@ export class MonsterRig3D {
       this.body.scale.set(1, 1, 1);
       this.body.rotation.x = attacking ? -0.35 : pose.hurt ? -0.22 : 0;
       for (let i = 0; i < this.limbs.length; i++) {
-        const swing = walking ? Math.sin(this.walkPhase + (i % 2 === 0 ? 0 : Math.PI)) * 0.48 : Math.sin(p + i) * 0.06;
-        this.limbs[i]!.rotation.y = swing;
+        this.limbs[i]!.rotation.y = walking ? Math.sin(this.walkPhase + (i % 2 === 0 ? 0 : Math.PI)) * 0.48 : Math.sin(p + i) * 0.06;
       }
     } else if (this.isBoss) {
       this.body.position.y = Math.sin(p * 0.7) * 0.25 + (pose.animState === ENTITY_ANIM_STATE.CAST ? 0.38 : 0);
@@ -242,13 +267,12 @@ export class MonsterRig3D {
       this.body.scale.set(pulse, 1 / Math.sqrt(pulse), pulse);
       if (this.orbitals[0]) this.orbitals[0].rotation.y = nowSec * 1.8;
     } else if (this.isNpc) {
-      this.body.position.y = Math.sin(p * 0.8) * 0.04;
+      this.body.position.y = Math.sin(p * 0.8) * 0.035;
       if (this.orbitals[0]) {
         this.orbitals[0].rotation.y = nowSec * 1.8;
-        this.orbitals[0].position.y = 1.98 + Math.sin(p) * 0.08;
+        this.orbitals[0].position.y = 2.02 + Math.sin(p) * 0.08;
       }
     } else {
-      // Gunner
       this.body.position.y = walking ? Math.abs(Math.cos(this.walkPhase)) * 0.06 : 0;
       this.body.rotation.x = attacking ? -0.14 : pose.hurt ? -0.25 : 0;
       const legS = walking ? Math.sin(this.walkPhase) * 0.55 : 0;

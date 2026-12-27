@@ -18,6 +18,7 @@ import {
   type SpellVfxPoolSet,
 } from './SpellVfxPools.js';
 import { THREE } from './ThreeTypes.js';
+import { createHexRuneTexture } from './ToonMaterials.js';
 
 export type { ActiveCast3D, CastBanner3D, DamagePop3D };
 
@@ -34,6 +35,8 @@ export class SpellVfx3D {
   private readonly moveRipple: THREE.Mesh;
   private readonly aimRing: THREE.Mesh;
   private readonly castRune: THREE.Group;
+  private readonly castRibbonA: THREE.Mesh;
+  private readonly castRibbonB: THREE.Mesh;
   private readonly pools: SpellVfxPoolSet;
   private readonly projectiles: Proj3D[];
   private readonly ringPool: RingFx[];
@@ -75,23 +78,50 @@ export class SpellVfx3D {
     this.aimRing.position.y = 0.06;
     this.aimRing.visible = false;
 
+    // RO M-style swirling golden/elemental casting vortex + floor hex sigil
     this.castRune = new THREE.Group();
-    const outer = new THREE.Mesh(
-      new THREE.RingGeometry(0.86, 0.96, 32),
-      new THREE.MeshBasicMaterial({ color: 0x66f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+    const hexFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 2.35),
+      new THREE.MeshBasicMaterial({
+        map: createHexRuneTexture(),
+        color: 0xffd268,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
-    outer.rotation.x = -Math.PI / 2;
-    const innerPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 7; i++) {
-      const a = ((i * 3) % 7) * ((Math.PI * 2) / 7);
-      innerPts.push(new THREE.Vector3(Math.cos(a) * 0.85, 0.02, Math.sin(a) * 0.85));
-    }
-    const star = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(innerPts),
-      new THREE.LineBasicMaterial({ color: 0xe8fbff }),
+    hexFloor.rotation.x = -Math.PI / 2;
+
+    this.castRibbonA = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.06, 8, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xffb84d,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
-    this.castRune.add(outer, star);
-    this.castRune.position.y = 0.06;
+    this.castRibbonA.position.y = 0.55;
+    this.castRibbonA.rotation.x = 1.15;
+
+    this.castRibbonB = new THREE.Mesh(
+      new THREE.TorusGeometry(0.76, 0.048, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x7ef2ff,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.castRibbonB.position.y = 0.95;
+    this.castRibbonB.rotation.set(1.25, 0.6, 0);
+
+    this.castRune.add(hexFloor, this.castRibbonA, this.castRibbonB);
+    this.castRune.position.y = 0.065;
     this.castRune.visible = false;
 
     scene.add(this.hoverDiamond, this.moveRipple, this.aimRing, this.castRune);
@@ -339,8 +369,12 @@ export class SpellVfx3D {
     this.castRune.visible = selfCasting;
     if (selfCasting) {
       const selfEnt = store.getEntityById(store.selfId);
-      this.castRune.position.set(selfEnt ? selfEnt.renderX : store.selfTx, 0.07, selfEnt ? selfEnt.renderY : store.selfTy);
-      this.castRune.rotation.y = nowSec * 2.2;
+      this.castRune.position.set(selfEnt ? selfEnt.renderX : store.selfTx, 0.065, selfEnt ? selfEnt.renderY : store.selfTy);
+      this.castRune.rotation.y = nowSec * 2.4;
+      this.castRibbonA.position.y = 0.55 + Math.sin(nowSec * 5.2) * 0.25;
+      this.castRibbonA.rotation.z = nowSec * 3.8;
+      this.castRibbonB.position.y = 0.92 + Math.cos(nowSec * 4.6) * 0.28;
+      this.castRibbonB.rotation.z = -nowSec * 4.4;
     }
 
     for (let i = 0; i < this.pops.length; i++) {
