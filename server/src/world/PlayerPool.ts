@@ -62,6 +62,7 @@ export class PlayerPool {
   readonly aoiPrevBucket: Int16Array;
   readonly dirtyMask: Uint8Array;
   readonly dead: Uint8Array;
+  readonly defending: Uint8Array;
   readonly deathTick: Uint32Array;
   readonly castSkillSlot: Uint8Array;
   readonly castSkillId: Uint8Array;
@@ -100,6 +101,7 @@ export class PlayerPool {
     this.aoiPrevBucket = new Int16Array(capacity);
     this.dirtyMask = new Uint8Array(capacity);
     this.dead = new Uint8Array(capacity);
+    this.defending = new Uint8Array(capacity);
     this.deathTick = new Uint32Array(capacity);
     this.castSkillSlot = new Uint8Array(capacity);
     this.castSkillId = new Uint8Array(capacity);
@@ -134,7 +136,7 @@ export class PlayerPool {
         this.sp[i] = BASE_PLAYER_MAX_SP; this.maxSp[i] = BASE_PLAYER_MAX_SP;
         this.level[i] = 1; this.exp[i] = 0;
         this.lastCombatTick[i] = 0; this.wakeGraceUntilTick[i] = 0;
-        this.dead[i] = 0; this.deathTick[i] = 0;
+        this.dead[i] = 0; this.defending[i] = 0; this.deathTick[i] = 0;
         this.castSkillSlot[i] = 0; this.castSkillId[i] = 0;
         this.castTargetEntityId[i] = 0; this.castTargetTx[i] = 0; this.castTargetTy[i] = 0;
         this.castCompleteTick[i] = 0; this.animUntilTick[i] = 0;
@@ -163,6 +165,7 @@ export class PlayerPool {
     this.handoverNonce[slotIndex] = 0;
     this.wakeGraceUntilTick[slotIndex] = 0;
     this.dead[slotIndex] = 0;
+    this.defending[slotIndex] = 0;
     this.deathTick[slotIndex] = 0;
     this.castCompleteTick[slotIndex] = 0;
     this.animUntilTick[slotIndex] = 0;
@@ -241,6 +244,7 @@ export class PlayerPool {
     this.targetTx[slotIndex] = TOWN_SPAWN_TX;
     this.targetTy[slotIndex] = TOWN_SPAWN_TY;
     this.dead[slotIndex] = 0;
+    this.defending[slotIndex] = 0;
     this.deathTick[slotIndex] = 0;
     this.castCompleteTick[slotIndex] = 0;
     this.animUntilTick[slotIndex] = 0;

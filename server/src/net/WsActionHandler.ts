@@ -110,6 +110,12 @@ export class WsActionHandler {
     if (opcode === C2S_OP.INTERACT) {
       const pkt = decodeC2SInteract(data);
       if (pkt !== null) {
+        // targetEntityId === 0 toggles server-authoritative Shield Guard stance (option 1 = guard on, 0 = off)
+        if (pkt.targetEntityId === 0) {
+          this.players.defending[slotIndex] = pkt.option === 1 ? 1 : 0;
+          this.players.dirtyMask[slotIndex] = 1;
+          return true;
+        }
         const mapId = this.players.prog.mapId[slotIndex] ?? MAP_ID.STARHAVEN_BASE;
         this.zones.interact(this.players, this.drops, slotIndex, pkt.targetEntityId, pkt.option, currentTick, {
           onMapChange: (slot, nextMap, tx, ty) => this.handleMapTransition(slot, nextMap, tx, ty, currentTick),
@@ -174,9 +180,10 @@ export class WsActionHandler {
     this.players.ty[slot] = ny;
     this.players.targetTx[slot] = nx;
     this.players.targetTy[slot] = ny;
-    this.players.facing[slot] = computeFacingDirection(nx - cx, ny - cy);
+    this.players.facing[slot] = computeFacingDirection(cx, cy, nx, ny);
     this.players.castCompleteTick[slot] = 0;
-    this.players.animState[slot] = ENTITY_ANIM_STATE.IDLE;
+    this.players.animState[slot] = ENTITY_ANIM_STATE.WALK;
+    this.players.animUntilTick[slot] = (currentTick + 3) >>> 0;
     this.players.wakeGraceUntilTick[slot] = (currentTick + 5) >>> 0;
     this.players.prog.warpReadyTick[slot] = (currentTick + WARP_DASH_COOLDOWN_TICKS) >>> 0;
     this.players.dirtyMask[slot] = 1;

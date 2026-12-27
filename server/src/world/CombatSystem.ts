@@ -2,8 +2,6 @@
 import {
   COMBAT_EVENT_FLAG_BITS,
   CRIT_CHANCE_PERCENT,
-  CRIT_MULTIPLIER_DEN,
-  CRIT_MULTIPLIER_NUM,
   ENTITY_ANIM_STATE,
   ITEM_ID,
   ITEM_RARITY,
@@ -71,6 +69,20 @@ export interface SkillValidationResult {
   readonly tx: number;
   readonly ty: number;
   readonly readyAtTick: number;
+}
+
+interface MonsterCombatStats {
+  readonly vitDef: number;
+  readonly flee: number;
+  readonly luckyPct: number;
+}
+
+function getMonsterCombatStats(arch: number): MonsterCombatStats {
+  if (arch === MONSTER_ARCHETYPE.VOID_WEAVER) return { vitDef: 10, flee: 26, luckyPct: 5 };
+  if (arch === MONSTER_ARCHETYPE.HIVE_POD) return { vitDef: 8, flee: 6, luckyPct: 1 };
+  if (arch === MONSTER_ARCHETYPE.GUNNER) return { vitDef: 4, flee: 22, luckyPct: 4 };
+  if (arch === MONSTER_ARCHETYPE.CRAWLER) return { vitDef: 5, flee: 18, luckyPct: 3 };
+  return { vitDef: 2, flee: 12, luckyPct: 2 };
 }
 
 const GEAR_DROPS: readonly number[] = [
@@ -249,7 +261,7 @@ export class CombatSystem {
     this.players.animUntilTick[casterSlot] = (currentTick + 4) >>> 0;
     this.players.dirtyMask[casterSlot] = 1;
     const derived = this.players.prog.getDerivedStats(casterSlot);
-    this.applyDamageToMonster(casterSlot, this.players.entityId[casterSlot] ?? 0, mIdx, 0, Math.max(10, derived.atk), derived.critPct, currentTick, cb);
+    this.applyDamageToMonster(casterSlot, this.players.entityId[casterSlot] ?? 0, mIdx, 0, Math.max(12, derived.atk), derived.critPct, currentTick, cb);
     cb.markPlayerDirty(casterSlot);
     return true;
   }
@@ -346,15 +358,56 @@ export class CombatSystem {
     currentTick: number,
     cb: CombatCallbacks,
   ): void {
-    const isCrit = this.rollCrit(critPct);
-    const damage = isCrit ? Math.floor((baseDamage * CRIT_MULTIPLIER_NUM) / CRIT_MULTIPLIER_DEN) : baseDamage;
     const prevHp = this.monsters.hp[mIdx] ?? 0;
-    const nextHp = prevHp > damage ? prevHp - damage : 0;
     const monsterEntityId = this.monsters.entityId[mIdx] ?? 0;
     const mx = this.monsters.tx[mIdx] ?? 0;
     const my = this.monsters.ty[mIdx] ?? 0;
     const mMap = this.monsters.mapId[mIdx] ?? MAP_ID.NEBULA_OUTPOST;
     const arch = this.monsters.archetype[mIdx] ?? MONSTER_ARCHETYPE.PORING;
+    const mStats = getMonsterCombatStats(arch);
+    const derived = this.players.prog.getDerivedStats(casterSlot);
+
+    // RO Combat Math: Critical ignores DEF/VIT, Flee, and Lucky Dodge
+    const isCrit = this.rollCrit(Math.max(5, critPct));
+    if (!isCrit && skillId === 0) {
+      if ((this.nextRand() % 100) < mStats.luckyPct) {
+        this.monsters.setAggro(mIdx, casterSlot);
+        cb.emitCombatEvent(
+          casterEntityId,
+          monsterEntityId,
+          skillId,
+          0,
+          prevHp,
+          COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.LUCKY_DODGE,
+        );
+        return;
+      }
+      const hitChance = Math.max(30, Math.min(96, 84 + derived.hit - mStats.flee));
+      if ((this.nextRand() % 100) >= hitChance) {
+        this.monsters.setAggro(mIdx, casterSlot);
+        cb.emitCombatEvent(
+          casterEntityId,
+          monsterEntityId,
+          skillId,
+          0,
+          prevHp,
+          COMBAT_EVENT_FLAG_BITS.COMBAT_TAGGED | COMBAT_EVENT_FLAG_BITS.MISS,
+        );
+        return;
+      }
+    }
+
+    let damage: number;
+    if (isCrit) {
+      damage = Math.max(2, Math.round(baseDamage * 1.45));
+    } else {
+      const minDmg = Math.max(1, Math.round(baseDamage * 0.78));
+      const maxDmg = Math.max(minDmg + 2, Math.round(baseDamage * 1.22));
+      const rolled = minDmg + (this.nextRand() % (maxDmg - minDmg + 1));
+      damage = Math.max(1, rolled - mStats.vitDef);
+    }
+
+    const nextHp = prevHp > damage ? prevHp - damage : 0;
     this.monsters.hp[mIdx] = nextHp;
     this.monsters.setAggro(mIdx, casterSlot);
     this.monsters.animState[mIdx] = nextHp === 0 ? ENTITY_ANIM_STATE.DEAD : ENTITY_ANIM_STATE.HIT;
