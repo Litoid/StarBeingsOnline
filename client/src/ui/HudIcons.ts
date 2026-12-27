@@ -34,6 +34,11 @@ export function createEmoteIcon(size = 18): SVGSVGElement {
     '<circle cx="12" cy="12" r="8.5" fill="rgba(77,216,255,0.16)" stroke="currentColor" stroke-width="1.9"/><circle cx="9.2" cy="10" r="1.2" fill="currentColor"/><circle cx="14.8" cy="10" r="1.2" fill="currentColor"/><path d="M8.5 14c1 1.6 2.2 2.2 3.5 2.2s2.5-.6 3.5-2.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
 }
 
+export function createQuestIcon(size = 18): SVGSVGElement {
+  return makeSvg(size, '0 0 24 24',
+    '<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="rgba(255,224,125,0.18)" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
+}
+
 export function createSettingsIcon(size = 18): SVGSVGElement {
   return makeSvg(size, '0 0 24 24',
     '<circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="2"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>');

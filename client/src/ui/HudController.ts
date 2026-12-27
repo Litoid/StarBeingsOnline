@@ -1,5 +1,5 @@
 // made by alienGraphs | client/src/ui/HudController.ts
-import type { SessionStateCode, SkillSlotId } from '@rpg/shared';
+import { getQuestStageSpec, type SessionStateCode, type SkillSlotId } from '@rpg/shared';
 import type { SkillHotkeyBar } from '../input/SkillHotkeyBar.js';
 import type { WorldStateStore } from '../net/WorldStateStore.js';
 import type { NetTelemetry } from '../net/WsTransportTypes.js';
@@ -56,6 +56,11 @@ export class HudController {
   private statsWin!: StatsWindow;
   private invWin!: InventoryWindow;
   private spellWin!: SpellbookWindow;
+  private questWinEl!: HTMLDivElement;
+  private questModalTitleEl!: HTMLDivElement;
+  private questModalObjEl!: HTMLDivElement;
+  private questModalFillEl!: HTMLDivElement;
+  private questModalProgEl!: HTMLDivElement;
   private social!: SocialAndModals;
   private log!: LogRefs;
   private art: SparkArtProvider = {};
@@ -84,6 +89,7 @@ export class HudController {
       onToggleStats: () => this.toggleStats(),
       onToggleSpellbook: () => this.toggleSpellbook(),
       onToggleEmotes: () => this.toggleEmotes(),
+      onToggleQuests: () => this.toggleQuests(),
       onToggleSettings: () => this.toggleSettings(),
     });
     this.minimap = new HudMinimap(this.store);
@@ -123,6 +129,7 @@ export class HudController {
     this.spellWin = new SpellbookWindow(this.store, (subOp, spellId, hotbarSlot) => {
       this.callbacks.onSpellbookOp?.(subOp, spellId, hotbarSlot);
     });
+    this.buildQuestModal();
     this.social = new SocialAndModals({
       onSendChatEmote: (emoteId, text) => this.callbacks.onSendChatEmote?.(emoteId, text),
       onWarpSelect: (mapId) => this.callbacks.onWarpSelect?.(mapId),
@@ -146,6 +153,7 @@ export class HudController {
       this.statsWin.root,
       this.invWin.root,
       this.spellWin.root,
+      this.questWinEl,
       this.social.emoteEl,
       this.social.warpEl,
       this.social.settingsEl,
@@ -157,10 +165,43 @@ export class HudController {
     this.mounted = true;
   }
 
+  private buildQuestModal(): void {
+    this.questWinEl = document.createElement('div');
+    this.questWinEl.id = 'ro-quests-win';
+    this.questWinEl.className = 'spark-win spark-win-quests ro-hidden';
+    const hdr = document.createElement('div');
+    hdr.className = 'spark-win-hdr';
+    const title = document.createElement('span');
+    title.textContent = 'Active Quest';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'spark-close-btn';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => this.questWinEl.classList.add('ro-hidden'));
+    hdr.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'spark-win-body spark-quest-modal-body';
+    this.questModalTitleEl = document.createElement('div');
+    this.questModalTitleEl.className = 'spark-quest-modal-title';
+    this.questModalObjEl = document.createElement('div');
+    this.questModalObjEl.className = 'spark-quest-modal-obj';
+    const track = document.createElement('div');
+    track.className = 'spark-weight-track';
+    this.questModalFillEl = document.createElement('div');
+    this.questModalFillEl.className = 'spark-weight-fill';
+    this.questModalFillEl.style.width = '0%';
+    track.appendChild(this.questModalFillEl);
+    this.questModalProgEl = document.createElement('div');
+    this.questModalProgEl.className = 'spark-quest-prog';
+    body.append(this.questModalTitleEl, this.questModalObjEl, track, this.questModalProgEl);
+    this.questWinEl.append(hdr, body);
+  }
+
   handleEscapeKey(): void {
     if (!this.mounted) return;
     let closedAny = false;
-    for (const win of [this.statsWin.root, this.invWin.root, this.spellWin.root]) {
+    for (const win of [this.statsWin.root, this.invWin.root, this.spellWin.root, this.questWinEl]) {
       if (!win.classList.contains('ro-hidden')) {
         win.classList.add('ro-hidden');
         closedAny = true;
@@ -190,7 +231,14 @@ export class HudController {
   setSessionState(state: SessionStateCode): void { this.topLeft?.setSessionState(state); }
 
   private closeOtherCenterModals(except: HTMLElement | undefined): void {
-    const wins = [this.invWin?.root, this.statsWin?.root, this.spellWin?.root, this.social?.settingsEl, this.social?.warpEl];
+    const wins = [
+      this.invWin?.root,
+      this.statsWin?.root,
+      this.spellWin?.root,
+      this.questWinEl,
+      this.social?.settingsEl,
+      this.social?.warpEl,
+    ];
     for (let i = 0; i < wins.length; i++) {
       const el = wins[i];
       if (el && el !== except) el.classList.add('ro-hidden');
@@ -211,6 +259,11 @@ export class HudController {
     const opening = this.spellWin?.root.classList.contains('ro-hidden');
     if (opening) this.closeOtherCenterModals(this.spellWin?.root);
     this.spellWin?.toggle();
+  }
+  toggleQuests(): void {
+    const opening = this.questWinEl?.classList.contains('ro-hidden');
+    if (opening) this.closeOtherCenterModals(this.questWinEl);
+    this.questWinEl?.classList.toggle('ro-hidden');
   }
   toggleEmotes(): void { this.social?.toggleEmotes(); }
   toggleSettings(): void {
@@ -265,6 +318,13 @@ export class HudController {
     this.statsWin.update();
     this.invWin.update();
     this.spellWin.update();
+    const qSpec = getQuestStageSpec(this.store.questStage);
+    const goal = this.store.questGoal > 0 ? this.store.questGoal : qSpec.goal;
+    const prog = Math.min(this.store.questProgress, goal);
+    this.questModalTitleEl.textContent = qSpec.title;
+    this.questModalObjEl.textContent = qSpec.objective;
+    this.questModalFillEl.style.width = `${Math.max(0, Math.min(100, (prog / Math.max(1, goal)) * 100))}%`;
+    this.questModalProgEl.textContent = `Progress: ${prog} / ${goal}`;
     this.deathModal.sync(this.store.playerDead, this.store.deathAtMs);
   }
 

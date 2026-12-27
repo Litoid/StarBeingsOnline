@@ -4,6 +4,7 @@ import type { WorldStateStore } from '../net/WorldStateStore.js';
 import {
   createBagIcon,
   createEmoteIcon,
+  createQuestIcon,
   createSettingsIcon,
   createSpellbookIcon,
   createStatsIcon,
@@ -23,6 +24,7 @@ export interface HudTopLeftActions {
   onToggleStats: () => void;
   onToggleSpellbook: () => void;
   onToggleEmotes: () => void;
+  onToggleQuests: () => void;
   onToggleSettings: () => void;
 }
 
@@ -30,7 +32,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const XP_RADIUS = 32;
 const XP_CIRC = 2 * Math.PI * XP_RADIUS;
 
-// ===== TOP-LEFT REACTIVE PORTRAIT, VITALS, BUFF DOTS & QUEST TRACKER =====
+// ===== TOP-LEFT REACTIVE PORTRAIT, VITALS, BUFF DOTS & COMPACT QUEST REMINDER =====
 export class HudTopLeft {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
@@ -50,11 +52,7 @@ export class HudTopLeft {
   private mpFillEl!: HTMLDivElement;
   private mpTextEl!: HTMLSpanElement;
   private buffDots: HTMLSpanElement[] = [];
-  private questTitleEl!: HTMLSpanElement;
-  private questObjEl!: HTMLDivElement;
-  private questProgEl!: HTMLDivElement;
-  private questBodyEl!: HTMLDivElement;
-  private questCollapsed = false;
+  private questMiniEl!: HTMLButtonElement;
   private lastMood: PortraitMood | '' = '';
   private playerName = 'Star Drifter';
 
@@ -154,10 +152,9 @@ export class HudTopLeft {
     }
 
     const qSpec = getQuestStageSpec(this.store.questStage);
-    this.questTitleEl.textContent = qSpec.title;
-    this.questObjEl.textContent = qSpec.objective;
     const goal = this.store.questGoal > 0 ? this.store.questGoal : qSpec.goal;
-    this.questProgEl.textContent = `${Math.min(this.store.questProgress, goal)} / ${goal}`;
+    const prog = Math.min(this.store.questProgress, goal);
+    this.questMiniEl.textContent = `✦ ${prog}/${goal} ${qSpec.title}`;
   }
 
   private pickMood(nowMs: number): PortraitMood {
@@ -241,6 +238,7 @@ export class HudTopLeft {
       this.makeToggleBtn('btn-toggle-stats', 'Stats (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
       this.makeToggleBtn('btn-toggle-spells', 'Spellbook (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
       this.makeToggleBtn('btn-toggle-emote', 'Emotes (Enter)', 'spark-btn-emote', createEmoteIcon(15), this.actions.onToggleEmotes),
+      this.makeToggleBtn('btn-toggle-quests', 'Quests (Q)', 'spark-btn-quests', createQuestIcon(15), this.actions.onToggleQuests),
       this.makeToggleBtn('btn-toggle-settings', 'Settings (Esc)', 'spark-btn-settings', createSettingsIcon(15), this.actions.onToggleSettings),
     );
 
@@ -258,31 +256,16 @@ export class HudTopLeft {
     vitals.append(nameRow, hpBar.bar, mpBar.bar, toggles, buffRow);
     heroRow.append(this.portraitWrapEl, vitals);
 
-    const questBox = document.createElement('div');
-    questBox.className = 'spark-quest-box';
-    const qHdr = document.createElement('button');
-    qHdr.type = 'button';
-    qHdr.className = 'spark-quest-hdr';
-    this.questTitleEl = document.createElement('span');
-    this.questTitleEl.textContent = 'Purge the Outpost';
-    const qChev = document.createElement('span');
-    qChev.textContent = '▾';
-    qHdr.append(this.questTitleEl, qChev);
-    qHdr.addEventListener('click', () => {
-      this.questCollapsed = !this.questCollapsed;
-      this.questBodyEl.classList.toggle('ro-hidden', this.questCollapsed);
-      qChev.textContent = this.questCollapsed ? '▸' : '▾';
-    });
-    this.questBodyEl = document.createElement('div');
-    this.questBodyEl.className = 'spark-quest-body';
-    this.questObjEl = document.createElement('div');
-    this.questObjEl.className = 'spark-quest-obj';
-    this.questProgEl = document.createElement('div');
-    this.questProgEl.className = 'spark-quest-prog';
-    this.questBodyEl.append(this.questObjEl, this.questProgEl);
-    questBox.append(qHdr, this.questBodyEl);
+    // Compact 1-line quest reminder directly below the left thumbnail/vitals
+    this.questMiniEl = document.createElement('button');
+    this.questMiniEl.id = 'btn-quest-reminder';
+    this.questMiniEl.type = 'button';
+    this.questMiniEl.className = 'spark-quest-mini';
+    this.questMiniEl.title = 'Open Quests';
+    this.questMiniEl.textContent = '✦ 0/15 Purge the Outpost';
+    this.questMiniEl.addEventListener('click', () => this.actions.onToggleQuests());
 
-    this.root.append(heroRow, questBox);
+    this.root.append(heroRow, this.questMiniEl);
   }
 
   private makeBar(fillCls: string): { bar: HTMLDivElement; fill: HTMLDivElement; text: HTMLSpanElement } {
