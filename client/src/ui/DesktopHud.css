@@ -10,9 +10,7 @@
   z-index: 4;
 }
 
-.spark-hb-key:empty {
-  display: none;
-}
+.spark-hb-key:empty { display: none; }
 
 /* ===== DESKTOP: HIDE MOBILE TOUCH CONTROLS ===== */
 body.mode-desktop .spark-joystick,
@@ -21,7 +19,119 @@ body.mode-desktop .spark-hb-cancel {
   display: none !important;
 }
 
-/* ===== DESKTOP: CENTERED HORIZONTAL RPG ACTION DOCK ===== */
+/* ===== RO ACTION WHEEL: EXACT image_e3095c.png GEOMETRY (ICON ONLY, NO LETTERS) ===== */
+.ro-wheel-hud {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.ro-item-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  padding-right: 48px;
+  pointer-events: none;
+}
+
+.ro-action-wheel {
+  position: relative;
+  width: 214px;
+  height: 146px;
+  padding: 0;
+  pointer-events: none;
+}
+
+.ro-action-wheel .spark-hb-slot {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+}
+
+.ro-action-wheel .is-empty-slot {
+  background: rgba(14, 24, 48, 0.54);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+/* 5 skill slots curving around LEFT -> TOP -> UPPER-RIGHT of Attack (68x68 anchored at right:56, bottom:14) */
+.ro-wheel-s1 { left: 0px;   bottom: 12px; }
+.ro-wheel-s2 { left: 10px;  bottom: 62px; }
+.ro-wheel-s3 { left: 48px;  bottom: 98px; }
+.ro-wheel-s4 { left: 100px; bottom: 104px; }
+.ro-wheel-s5 { left: 152px; bottom: 92px; }
+
+/* Jump & Dash on the RIGHT of Attack (no letters, icons only) */
+.ro-wheel-jump { right: 0px; bottom: 48px; }
+.ro-wheel-dash { right: 0px; bottom: 0px; }
+
+.ro-action-wheel .spark-hb-cancel {
+  left: 90px;
+  bottom: 18px;
+  width: 36px;
+  height: 36px;
+  z-index: 20;
+}
+
+/* Center Attack Stick sits cleanly inside the wheel arc */
+.spark-attack-stick {
+  right: calc(max(12px, env(safe-area-inset-right)) + 58px) !important;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px) !important;
+  width: 68px !important;
+  height: 68px !important;
+}
+
+/* Portrait: Item Bar flips VERTICAL to save horizontal screen space; 3 nav buttons move BELOW minimap */
+@media (max-width: 639px) {
+  .ro-item-bar {
+    flex-direction: column;
+    padding-right: 0;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .ro-action-wheel {
+    width: 196px;
+    height: 138px;
+  }
+  .ro-action-wheel .spark-hb-slot { width: 40px; height: 40px; }
+  .ro-wheel-s1 { left: 0px;   bottom: 10px; }
+  .ro-wheel-s2 { left: 8px;   bottom: 56px; }
+  .ro-wheel-s3 { left: 44px;  bottom: 90px; }
+  .ro-wheel-s4 { left: 92px;  bottom: 96px; }
+  .ro-wheel-s5 { left: 140px; bottom: 86px; }
+  .ro-wheel-jump { right: 0px; bottom: 44px; }
+  .ro-wheel-dash { right: 0px; bottom: 0px; }
+  .spark-attack-stick {
+    right: calc(max(12px, env(safe-area-inset-right)) + 50px) !important;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 14px) !important;
+    width: 62px !important;
+    height: 62px !important;
+  }
+  .spark-tr-nav {
+    top: calc(max(10px, env(safe-area-inset-top)) + 168px) !important;
+    right: max(10px, env(safe-area-inset-right)) !important;
+    left: auto !important;
+    gap: 6px !important;
+  }
+  .spark-quest-mini {
+    top: calc(max(10px, env(safe-area-inset-top)) + 206px) !important;
+  }
+}
+
+/* 8-Slot RO Equipment Grid (4x2) */
+.ro-equip-8grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 6px !important;
+}
+
+/* Desktop centered dock overrides */
 body.mode-desktop .spark-hotbar {
   left: 50%;
   right: auto;
@@ -37,55 +147,16 @@ body.mode-desktop .spark-hotbar {
   backdrop-filter: blur(10px);
   box-shadow: 0 8px 26px rgba(10, 20, 44, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
-
-body.mode-desktop .spark-skill-row {
-  order: 1;
-  gap: 8px;
-  padding-right: 0;
-}
-
-body.mode-desktop .spark-quick-row {
-  order: 2;
-  gap: 8px;
-  padding-right: 0;
-  padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.28);
-}
-
-body.mode-desktop .spark-hb-slot {
-  width: 46px;
-  height: 46px;
-}
-
-body.mode-desktop .spark-hb-quick {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-}
-
+body.mode-desktop .ro-item-bar { padding-right: 0; order: 2; padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.28); }
+body.mode-desktop .ro-action-wheel { width: auto; height: auto; display: flex; gap: 7px; order: 1; }
+body.mode-desktop .ro-action-wheel .spark-hb-slot { position: static; width: 44px; height: 44px; }
 body.mode-desktop .spark-hb-slot:hover {
   transform: translateY(-2px) scale(1.06);
   border-color: #fff2a8;
   box-shadow: 0 6px 18px rgba(10, 20, 44, 0.45), 0 0 14px rgba(118, 224, 255, 0.65);
 }
-
-body.mode-desktop .spark-hb-key {
-  min-width: 18px;
-  height: 14px;
-  padding: 0 4px;
-  font-size: 8.5px;
-  line-height: 12px;
-  white-space: nowrap;
-  bottom: 0;
-  right: 50%;
-  transform: translateX(50%);
-}
-
 body.mode-desktop .spark-round-btn:hover {
   transform: translateY(-1px) scale(1.08);
   box-shadow: 0 4px 12px rgba(16, 36, 80, 0.35), 0 0 10px rgba(96, 174, 255, 0.55);
 }
-
-body.mode-desktop .spark-toast {
-  bottom: 88px;
-}
+body.mode-desktop .spark-toast { bottom: 88px; }

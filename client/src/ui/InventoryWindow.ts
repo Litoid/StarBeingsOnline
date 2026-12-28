@@ -2,7 +2,6 @@
 import {
   EQUIP_SLOT_COUNT,
   ITEM_KIND,
-  ITEM_RARITY,
   computeDerivedStats,
   computeItemEffectiveStats,
   getItemDef,
@@ -11,12 +10,25 @@ import type { WorldStateStore } from '../net/WorldStateStore.js';
 import { createFallbackItemIcon } from './HudIcons.js';
 import type { SparkArtProvider } from './HudTopLeft.js';
 
-const EQUIP_LABELS = ['Weapon', 'Armor', 'Headgear', 'Ring 1', 'Ring 2'] as const;
+// Exact 8-slot RO layout (no garments, costumes, or back/wings):
+// Left: Top Headgear, Middle Headgear (Face), Weapon, Shield
+// Right: Armor, Shoes, Ring 1, Ring 2
+const RO_EQUIP_SLOTS: readonly { key: string; label: string; serverSlot: number }[] = [
+  { key: 'head-top', label: 'Head Top', serverSlot: 2 },
+  { key: 'head-mid', label: 'Head Mid', serverSlot: -1 },
+  { key: 'weapon', label: 'Weapon', serverSlot: 0 },
+  { key: 'shield', label: 'Shield', serverSlot: -1 },
+  { key: 'armor', label: 'Armor', serverSlot: 1 },
+  { key: 'shoes', label: 'Shoes', serverSlot: -1 },
+  { key: 'ring-1', label: 'Ring 1', serverSlot: 3 },
+  { key: 'ring-2', label: 'Ring 2', serverSlot: 4 },
+];
+
 const BAG_SLOTS = 12;
 const RARITY_NAMES = ['Common', 'Rare', 'Gold', 'Void'] as const;
 const RARITY_COLORS = ['#d0d8ee', '#4aa8ff', '#f0be4a', '#c570ff'] as const;
 
-// ===== INVENTORY WINDOW (EQUIP + 6x2 BAG + COMPARE) =====
+// ===== 8-SLOT CHARACTER EQUIPMENT & BACKPACK WINDOW =====
 export class InventoryWindow {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
@@ -33,6 +45,7 @@ export class InventoryWindow {
   private useBtn!: HTMLButtonElement;
   private dropBtn!: HTMLButtonElement;
   private selectedBagSlot = -1;
+  private lastSig = '';
 
   constructor(store: WorldStateStore, onUseItem: (invSlot: number, action: number) => void, onClose?: () => void) {
     this.store = store;
@@ -44,11 +57,7 @@ export class InventoryWindow {
     this.buildDom();
   }
 
-  setArtProvider(art: SparkArtProvider): void {
-    this.art = art;
-  }
-
-  private lastSig = '';
+  setArtProvider(art: SparkArtProvider): void { this.art = art; }
 
   toggle(): void {
     this.root.classList.toggle('ro-hidden');
@@ -82,11 +91,12 @@ export class InventoryWindow {
     this.lastSig = sig;
     this.goldEl.textContent = `${this.store.gold} G`;
 
-    // 5 Equipment slots
-    for (let i = 0; i < EQUIP_SLOT_COUNT; i++) {
+    for (let i = 0; i < RO_EQUIP_SLOTS.length; i++) {
+      const slotMeta = RO_EQUIP_SLOTS[i]!;
       const slotBtn = this.equipSlotEls[i]!;
-      const itemId = this.store.equipIds[i] ?? 0;
-      const rarity = this.store.equipRarities[i] ?? 0;
+      const srv = slotMeta.serverSlot;
+      const itemId = srv >= 0 ? (this.store.equipIds[srv] ?? 0) : 0;
+      const rarity = srv >= 0 ? (this.store.equipRarities[srv] ?? 0) : 0;
       slotBtn.textContent = '';
       slotBtn.className = 'spark-equip-slot';
       if (itemId > 0) {
@@ -94,16 +104,15 @@ export class InventoryWindow {
         const badge = document.createElement('span');
         badge.className = 'spark-e-badge';
         badge.textContent = 'E';
-        slotBtn.append(badge, this.renderIcon(itemId, 34));
+        slotBtn.append(badge, this.renderIcon(itemId, 32));
         const def = getItemDef(itemId);
         slotBtn.title = def ? `${def.name} (tap to unequip)` : 'Equipped';
       } else {
-        slotBtn.textContent = EQUIP_LABELS[i] ?? 'Slot';
-        slotBtn.title = `${EQUIP_LABELS[i] ?? 'Slot'} (empty)`;
+        slotBtn.textContent = slotMeta.label;
+        slotBtn.title = `${slotMeta.label} (empty)`;
       }
     }
 
-    // 6x2 Bag grid + weight sum
     let totalWeight = 0;
     for (let i = 0; i < BAG_SLOTS; i++) {
       const btn = this.bagSlotEls[i]!;
@@ -149,16 +158,14 @@ export class InventoryWindow {
       const card = document.createElement('div');
       card.className = 'spark-tip-card';
       card.style.gridColumn = '1 / -1';
-      card.textContent = 'Select a bag item to inspect stats or compare with equipped gear.';
+      card.textContent = 'Select a bag item to inspect stats or equip.';
       this.compareWrapEl.appendChild(card);
       return;
     }
-
     const isGear = def.equipSlot >= 0;
     this.useBtn.textContent = isGear ? 'Equip' : (def.kind === ITEM_KIND.POTION_HP || def.kind === ITEM_KIND.POTION_MP ? 'Use' : 'Inspect');
     const eqId = isGear ? (this.store.equipIds[def.equipSlot] ?? 0) : 0;
     const eqRarity = isGear ? (this.store.equipRarities[def.equipSlot] ?? 0) : 0;
-
     this.compareWrapEl.appendChild(this.buildCard(bag.itemId, bag.rarity, false, eqId, eqRarity));
     if (isGear && eqId > 0) {
       this.compareWrapEl.appendChild(this.buildCard(eqId, eqRarity, true, bag.itemId, bag.rarity));
@@ -185,12 +192,12 @@ export class InventoryWindow {
 
     if (stats.atk > 0 || stats.matk > 0) {
       const line = document.createElement('div');
-      line.textContent = `⚔ Atk ${stats.atk} · M.Atk ${stats.matk}`;
+      line.textContent = `Atk ${stats.atk} · M.Atk ${stats.matk}`;
       card.appendChild(line);
     }
     if (stats.def > 0 || stats.mdef > 0 || stats.hp > 0) {
       const line = document.createElement('div');
-      line.textContent = `🛡 Def ${stats.def} · M.Def ${stats.mdef} · HP +${stats.hp}`;
+      line.textContent = `Def ${stats.def} · M.Def ${stats.mdef} · HP +${stats.hp}`;
       card.appendChild(line);
     }
 
@@ -198,14 +205,8 @@ export class InventoryWindow {
       const delta = (stats.offenseScore + stats.defenseScore) - (other.offenseScore + other.defenseScore);
       const badge = document.createElement('div');
       badge.className = delta >= 0 ? 'spark-up' : 'spark-down';
-      badge.textContent = delta > 0 ? `▲ Upgrade (+${delta})` : delta < 0 ? `▼ Downgrade (${delta})` : '— Equal power';
-      const bar = document.createElement('div');
-      bar.className = 'spark-diff-bar';
-      const fill = document.createElement('div');
-      fill.className = delta >= 0 ? 'spark-diff-fill-up' : 'spark-diff-fill-down';
-      fill.style.width = `${Math.min(100, Math.max(12, Math.abs(delta) * 2.5))}%`;
-      bar.appendChild(fill);
-      card.append(badge, bar);
+      badge.textContent = delta > 0 ? `▲ Upgrade (+${delta})` : delta < 0 ? `▼ Downgrade (${delta})` : '— Equal';
+      card.appendChild(badge);
     }
     return card;
   }
@@ -227,7 +228,7 @@ export class InventoryWindow {
     const hdr = document.createElement('div');
     hdr.className = 'spark-win-hdr';
     const title = document.createElement('span');
-    title.textContent = 'Bag (B)';
+    title.textContent = 'Character & Bag';
     const meta = document.createElement('div');
     meta.className = 'spark-hdr-meta';
     this.goldEl = document.createElement('span');
@@ -244,13 +245,16 @@ export class InventoryWindow {
     body.className = 'spark-win-body';
 
     const equipRow = document.createElement('div');
-    equipRow.className = 'spark-equip-row';
-    for (let i = 0; i < EQUIP_SLOT_COUNT; i++) {
+    equipRow.className = 'spark-equip-row ro-equip-8grid';
+    for (let i = 0; i < RO_EQUIP_SLOTS.length; i++) {
+      const slotMeta = RO_EQUIP_SLOTS[i]!;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'spark-equip-slot';
       btn.addEventListener('click', () => {
-        if ((this.store.equipIds[i] ?? 0) > 0) this.onUseItem(i, 1);
+        if (slotMeta.serverSlot >= 0 && (this.store.equipIds[slotMeta.serverSlot] ?? 0) > 0) {
+          this.onUseItem(slotMeta.serverSlot, 1);
+        }
       });
       this.equipSlotEls.push(btn);
       equipRow.appendChild(btn);

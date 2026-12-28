@@ -25,25 +25,8 @@ export interface HudHotbarActions {
 
 const POTION_CD_MS = 3000;
 const DASH_CD_TICKS = 30;
-const ROMAN_SLOTS: readonly string[] = ['I', 'II', 'III', 'IV'];
-const DESKTOP_SLOTS: readonly string[] = ['1', '2', '3', '4'];
+const SKILL_SLOT_COUNT = 5;
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function createShieldIcon(size: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', `${size}`);
-  svg.setAttribute('height', `${size}`);
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.1');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z');
-  svg.appendChild(p);
-  return svg;
-}
 
 function createJumpIcon(size: number): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -52,16 +35,32 @@ function createJumpIcon(size: number): SVGSVGElement {
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-width', '2.3');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M12 19V6M6 12l6-6 6 6M5 20h14');
+  p.setAttribute('d', 'M12 18V5M6 11l6-6 6 6M5 20h14');
   svg.appendChild(p);
   return svg;
 }
 
-// ===== DESKTOP ACTION DOCK & MOBILE THUMB HOTBAR =====
+function createBuffIcon(size: number): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', `${size}`);
+  svg.setAttribute('height', `${size}`);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 3l2.2 5.4L20 10l-5.8 1.6L12 17l-2.2-5.4L4 10l5.8-1.6L12 3z');
+  svg.appendChild(p);
+  return svg;
+}
+
+// ===== RO MOBILE ACTION WHEEL (5 CURVED SKILLS + JUMP/DASH RIGHT + 3-SLOT ITEM BAR) =====
 export class HudHotbar {
   readonly root: HTMLDivElement;
   private readonly store: WorldStateStore;
@@ -69,12 +68,6 @@ export class HudHotbar {
   private art: SparkArtProvider = {};
 
   private dashCdEl!: HTMLDivElement;
-  private shieldBtn!: HTMLButtonElement;
-  private shieldKeyEl!: HTMLSpanElement;
-  private dashKeyEl!: HTMLSpanElement;
-  private jumpKeyEl!: HTMLSpanElement;
-  private hpKeyEl!: HTMLSpanElement;
-  private mpKeyEl!: HTMLSpanElement;
   private cancelBtn!: HTMLButtonElement;
   private hpCdEl!: HTMLDivElement;
   private mpCdEl!: HTMLDivElement;
@@ -87,9 +80,7 @@ export class HudHotbar {
   private spellBtns: HTMLButtonElement[] = [];
   private spellImgs: HTMLImageElement[] = [];
   private spellCds: HTMLDivElement[] = [];
-  private spellKeyEls: HTMLSpanElement[] = [];
-  private lastSpellIds: number[] = [0, 0, 0, 0];
-  private lastMobileFlag: boolean | null = null;
+  private lastSpellIds: number[] = [-1, -1, -1, -1, -1];
   private nearbyInteractId = 0;
 
   constructor(store: WorldStateStore, actions: HudHotbarActions) {
@@ -97,13 +88,13 @@ export class HudHotbar {
     this.actions = actions;
     this.root = document.createElement('div');
     this.root.id = 'ro-skillbar';
-    this.root.className = 'spark-hotbar';
+    this.root.className = 'spark-hotbar ro-wheel-hud';
     this.buildDom();
   }
 
   setArtProvider(art: SparkArtProvider): void {
     this.art = art;
-    this.lastSpellIds = [-1, -1, -1, -1];
+    this.lastSpellIds = [-1, -1, -1, -1, -1];
     this.syncPotionArt();
   }
 
@@ -132,38 +123,21 @@ export class HudHotbar {
     }
   }
 
-  private syncModeLabels(mobile: boolean): void {
-    if (this.lastMobileFlag === mobile) return;
-    this.lastMobileFlag = mobile;
-    for (let i = 0; i < 4; i++) {
-      this.spellKeyEls[i]!.textContent = mobile ? (ROMAN_SLOTS[i] ?? `${i + 1}`) : (DESKTOP_SLOTS[i] ?? `${i + 1}`);
-    }
-    this.shieldKeyEl.textContent = mobile ? '' : 'Ctrl';
-    this.dashKeyEl.textContent = mobile ? '' : 'Shift';
-    this.jumpKeyEl.textContent = mobile ? '' : 'Space';
-    this.hpKeyEl.textContent = mobile ? 'H' : 'Q';
-    this.mpKeyEl.textContent = mobile ? 'M' : 'E';
-    this.lastSpellIds = [-1, -1, -1, -1];
-  }
-
   update(nowMs: number): void {
     const mobile = isMobileMode();
-    this.syncModeLabels(mobile);
-
     const dashRemain = remainingCooldownTicks(this.store.lastServerTick, this.store.warpReadyAtTick);
     this.applySweep(this.dashCdEl, dashRemain / DASH_CD_TICKS);
-    this.shieldBtn.classList.toggle('spark-hb-defending', !!this.store.defendActive);
     this.cancelBtn.classList.toggle('ro-hidden', !mobile || this.store.aimSpellId <= 0);
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
       const spellId = this.store.hotbarSpells[i] ?? 0;
       const btn = this.spellBtns[i]!;
       const img = this.spellImgs[i]!;
       if (spellId !== this.lastSpellIds[i]) {
         this.lastSpellIds[i] = spellId;
         const def = getSpellById(spellId);
-        const keyTxt = mobile ? (ROMAN_SLOTS[i] ?? `${i + 1}`) : (DESKTOP_SLOTS[i] ?? `${i + 1}`);
-        btn.title = def ? `${keyTxt}: ${def.name} (${def.spCost} MP)` : `Slot ${i + 1}`;
+        btn.title = def ? `${def.name} (${def.spCost} MP)` : 'Empty Skill Slot';
+        btn.classList.toggle('is-empty-slot', spellId <= 0);
         const url = spellId > 0 ? this.art.getSpellIconUrl?.(spellId) : undefined;
         if (url) {
           img.src = url;
@@ -218,7 +192,6 @@ export class HudHotbar {
     el.style.background = `conic-gradient(rgba(6, 8, 22, 0.78) ${deg}deg, transparent ${deg}deg)`;
   }
 
-  // Mobile uses instant pointerdown tap response; Desktop uses standard click without touch-tap behavior.
   private bindActionButton(btn: HTMLButtonElement, onPress: () => void): void {
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
@@ -230,98 +203,59 @@ export class HudHotbar {
     });
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      if (!isMobileMode()) {
-        onPress();
-      }
+      if (!isMobileMode()) onPress();
     });
   }
 
   private buildDom(): void {
-    const mobile = isMobileMode();
+    // 3-Slot Item Bar: Horizontal above wheel in landscape, Vertical in portrait (CSS)
+    const itemBar = document.createElement('div');
+    itemBar.className = 'spark-quick-row ro-item-bar';
 
-    // Upper utility row on mobile / Right divider group on desktop
-    const quickRow = document.createElement('div');
-    quickRow.className = 'spark-quick-row';
-
-    const hpBtn = this.makeCircle('btn-potion-hp', 'spark-hb-slot spark-hb-quick spark-hb-hp', 'Q: Health Tonic');
+    const hpBtn = this.makeCircle('btn-potion-hp', 'spark-hb-slot spark-hb-quick spark-hb-hp', 'HP Potion');
     this.hpImgEl = document.createElement('img');
-    this.hpImgEl.alt = 'Health Tonic';
+    this.hpImgEl.alt = 'HP';
     this.hpImgEl.className = 'ro-hidden';
     this.hpFallbackEl = createFallbackItemIcon(ITEM_ID.RED_POTION, 20);
     this.hpQtyEl = document.createElement('span');
     this.hpQtyEl.className = 'spark-hb-qty';
     this.hpQtyEl.textContent = '0';
     this.hpCdEl = this.makeCd();
-    this.hpKeyEl = this.makeKey(mobile ? 'H' : 'Q');
-    hpBtn.append(this.hpImgEl, this.hpFallbackEl, this.hpQtyEl, this.hpCdEl, this.hpKeyEl);
+    hpBtn.append(this.hpImgEl, this.hpFallbackEl, this.hpQtyEl, this.hpCdEl);
     this.bindActionButton(hpBtn, () => this.actions.onUsePotion(ITEM_ID.RED_POTION));
-    quickRow.appendChild(hpBtn);
 
-    const mpBtn = this.makeCircle('btn-potion-mp', 'spark-hb-slot spark-hb-quick spark-hb-mp', 'E: Mana Cell');
+    const mpBtn = this.makeCircle('btn-potion-mp', 'spark-hb-slot spark-hb-quick spark-hb-mp', 'MP Potion');
     this.mpImgEl = document.createElement('img');
-    this.mpImgEl.alt = 'Mana Cell';
+    this.mpImgEl.alt = 'MP';
     this.mpImgEl.className = 'ro-hidden';
     this.mpFallbackEl = createFallbackItemIcon(ITEM_ID.MANA_CELL, 20);
     this.mpQtyEl = document.createElement('span');
     this.mpQtyEl.className = 'spark-hb-qty';
     this.mpQtyEl.textContent = '0';
     this.mpCdEl = this.makeCd();
-    this.mpKeyEl = this.makeKey(mobile ? 'M' : 'E');
-    mpBtn.append(this.mpImgEl, this.mpFallbackEl, this.mpQtyEl, this.mpCdEl, this.mpKeyEl);
+    mpBtn.append(this.mpImgEl, this.mpFallbackEl, this.mpQtyEl, this.mpCdEl);
     this.bindActionButton(mpBtn, () => this.actions.onUsePotion(ITEM_ID.MANA_CELL));
-    quickRow.appendChild(mpBtn);
 
-    const dashBtn = this.makeCircle('btn-warp-dash', 'spark-hb-slot spark-hb-quick spark-hb-dash', 'Shift: Dash');
-    dashBtn.appendChild(createDashIcon(18));
-    this.dashCdEl = this.makeCd();
-    this.dashKeyEl = this.makeKey(mobile ? '' : 'Shift');
-    dashBtn.append(this.dashCdEl, this.dashKeyEl);
-    this.bindActionButton(dashBtn, () => this.actions.onTriggerDash());
-    quickRow.appendChild(dashBtn);
+    const buffBtn = this.makeCircle('btn-potion-buff', 'spark-hb-slot spark-hb-quick spark-hb-buff is-empty-slot', 'Buff Potion');
+    buffBtn.appendChild(createBuffIcon(18));
+    itemBar.append(hpBtn, mpBtn, buffBtn);
 
-    const jumpBtn = this.makeCircle('btn-jump', 'spark-hb-slot spark-hb-quick spark-hb-jump', 'Space: Jump');
-    this.jumpKeyEl = this.makeKey(mobile ? '' : 'Space');
-    jumpBtn.append(createJumpIcon(18), this.jumpKeyEl);
-    this.bindActionButton(jumpBtn, () => this.actions.onTriggerJump?.());
-    quickRow.appendChild(jumpBtn);
+    // Wheel Container: 5 curved skill slots (no letters/numbers) + Jump/Dash right of center Attack
+    const wheel = document.createElement('div');
+    wheel.className = 'spark-skill-row ro-action-wheel';
 
-    this.shieldBtn = this.makeCircle('btn-shield-defend', 'spark-hb-slot spark-hb-quick spark-hb-shield', 'Ctrl: Shield Guard (Hold)');
-    this.shieldKeyEl = this.makeKey(mobile ? '' : 'Ctrl');
-    this.shieldBtn.append(createShieldIcon(18), this.shieldKeyEl);
-    const startGuard = (ev: PointerEvent): void => {
-      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      ev.stopPropagation();
-      ev.preventDefault();
-      this.shieldBtn.setPointerCapture(ev.pointerId);
-      this.actions.onSetDefend?.(true);
-    };
-    const endGuard = (ev: PointerEvent): void => {
-      ev.stopPropagation();
-      this.actions.onSetDefend?.(false);
-    };
-    this.shieldBtn.addEventListener('pointerdown', startGuard);
-    this.shieldBtn.addEventListener('pointerup', endGuard);
-    this.shieldBtn.addEventListener('pointercancel', endGuard);
-    this.shieldBtn.addEventListener('click', (ev) => ev.stopPropagation());
-    quickRow.appendChild(this.shieldBtn);
-
-    // Lower primary skill row on mobile / Left group on desktop
-    const skillRow = document.createElement('div');
-    skillRow.className = 'spark-skill-row';
-
-    this.cancelBtn = this.makeCircle('btn-cancel-cast', 'spark-hb-slot spark-hb-cancel ro-hidden', 'Cancel Spell Cast');
+    this.cancelBtn = this.makeCircle('btn-cancel-cast', 'spark-hb-slot spark-hb-cancel ro-hidden', 'Cancel Cast');
     this.cancelBtn.textContent = '✕';
     this.bindActionButton(this.cancelBtn, () => this.actions.onSpellAimCancel?.());
-    skillRow.appendChild(this.cancelBtn);
+    wheel.appendChild(this.cancelBtn);
 
-    for (let i = 0; i < 4; i++) {
-      const btn = this.makeCircle(`btn-skill-slot-${i + 1}`, 'spark-hb-slot spark-hb-skill', `Slot ${i + 1}`);
+    for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
+      const btn = this.makeCircle(`btn-skill-slot-${i + 1}`, `spark-hb-slot spark-hb-skill ro-wheel-s${i + 1}`, `Skill ${i + 1}`);
       const img = document.createElement('img');
-      img.alt = `Spell ${i + 1}`;
+      img.alt = '';
       img.className = 'ro-hidden';
       const cd = this.makeCd();
-      const keyEl = this.makeKey(mobile ? (ROMAN_SLOTS[i] ?? `${i + 1}`) : (DESKTOP_SLOTS[i] ?? `${i + 1}`));
-      btn.append(img, cd, keyEl);
+      btn.append(img, cd);
       this.bindActionButton(btn, () => {
         const spellId = this.store.hotbarSpells[i] ?? 0;
         if (spellId > 0) this.actions.onTriggerSpellSlot(i, spellId);
@@ -329,19 +263,27 @@ export class HudHotbar {
       btn.addEventListener('dragover', (ev) => ev.preventDefault());
       btn.addEventListener('drop', (ev) => {
         ev.preventDefault();
-        const raw = ev.dataTransfer?.getData('text/plain') ?? '';
-        const spellId = Number(raw);
+        const spellId = Number(ev.dataTransfer?.getData('text/plain') ?? '');
         if (spellId >= 1 && spellId <= 12) this.actions.onDropSpellOnHotbar(i, spellId);
       });
       this.spellBtns.push(btn);
       this.spellImgs.push(img);
       this.spellCds.push(cd);
-      this.spellKeyEls.push(keyEl);
-      skillRow.appendChild(btn);
+      wheel.appendChild(btn);
     }
 
-    this.root.append(quickRow, skillRow);
-    this.lastMobileFlag = mobile;
+    const jumpBtn = this.makeCircle('btn-jump', 'spark-hb-slot spark-hb-jump ro-wheel-jump', 'Jump');
+    jumpBtn.appendChild(createJumpIcon(19));
+    this.bindActionButton(jumpBtn, () => this.actions.onTriggerJump?.());
+
+    const dashBtn = this.makeCircle('btn-warp-dash', 'spark-hb-slot spark-hb-dash ro-wheel-dash', 'Dash');
+    dashBtn.appendChild(createDashIcon(19));
+    this.dashCdEl = this.makeCd();
+    dashBtn.appendChild(this.dashCdEl);
+    this.bindActionButton(dashBtn, () => this.actions.onTriggerDash());
+
+    wheel.append(jumpBtn, dashBtn);
+    this.root.append(itemBar, wheel);
   }
 
   private makeCircle(id: string, cls: string, title: string): HTMLButtonElement {
@@ -358,12 +300,5 @@ export class HudHotbar {
     const div = document.createElement('div');
     div.className = 'spark-hb-cd';
     return div;
-  }
-
-  private makeKey(label: string): HTMLSpanElement {
-    const span = document.createElement('span');
-    span.className = 'spark-hb-key';
-    span.textContent = label;
-    return span;
   }
 }

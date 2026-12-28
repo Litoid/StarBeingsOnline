@@ -3,10 +3,7 @@ import { MAP_ID, SESSION_STATE, getQuestStageSpec, isInSafeZone, type SessionSta
 import type { WorldStateStore } from '../net/WorldStateStore.js';
 import {
   createBagIcon,
-  createEmoteIcon,
-  createQuestIcon,
   createSettingsIcon,
-  createSpellbookIcon,
   createStatsIcon,
 } from './HudIcons.js';
 
@@ -32,7 +29,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const XP_RADIUS = 32;
 const XP_CIRC = 2 * Math.PI * XP_RADIUS;
 
-// ===== TOP-LEFT REACTIVE PORTRAIT, VITALS, BUFF DOTS & COMPACT QUEST REMINDER =====
+// ===== TOP-LEFT PORTRAIT, VITALS & MINIMAL 3-BUTTON NAV (BAG / STATS / SETTINGS) =====
 export class HudTopLeft {
   readonly root: HTMLDivElement;
   navBarEl!: HTMLDivElement;
@@ -91,10 +88,10 @@ export class HudTopLeft {
       this.sessionBadgeEl.textContent = 'ACTIVE';
     } else if (state === SESSION_STATE.GHOST_IDLE) {
       this.sessionBadgeEl.className = 'ro-badge ro-badge-ghost';
-      this.sessionBadgeEl.textContent = 'GHOST IDLE';
+      this.sessionBadgeEl.textContent = 'IDLE';
     } else if (state === SESSION_STATE.RESYNCING) {
       this.sessionBadgeEl.className = 'ro-badge ro-badge-ghost';
-      this.sessionBadgeEl.textContent = 'CHANNELING';
+      this.sessionBadgeEl.textContent = 'SYNC';
     } else {
       this.sessionBadgeEl.className = 'ro-badge';
       this.sessionBadgeEl.textContent = 'OFFLINE';
@@ -112,9 +109,9 @@ export class HudTopLeft {
     const hpPct = Math.max(0, Math.min(100, hpRatio * 100));
     const mpPct = Math.max(0, Math.min(100, (this.store.selfSp / Math.max(1, this.store.selfMaxSp)) * 100));
     this.hpFillEl.style.width = `${hpPct}%`;
-    this.hpTextEl.textContent = `HP ${this.store.selfHp} / ${this.store.selfMaxHp}`;
+    this.hpTextEl.textContent = `${this.store.selfHp} / ${this.store.selfMaxHp}`;
     this.mpFillEl.style.width = `${mpPct}%`;
-    this.mpTextEl.textContent = `MP ${this.store.selfSp} / ${this.store.selfMaxSp}`;
+    this.mpTextEl.textContent = `${this.store.selfSp} / ${this.store.selfMaxSp}`;
 
     const isHit = !this.store.playerDead && this.store.lastHitAtMs > 0 && nowMs - this.store.lastHitAtMs < 340;
     const isCasting = !this.store.playerDead && this.store.lastCastAtMs > 0 && nowMs - this.store.lastCastAtMs < 600;
@@ -124,7 +121,6 @@ export class HudTopLeft {
     this.portraitWrapEl.classList.toggle('is-casting', isCasting);
     this.portraitWrapEl.classList.toggle('is-low-hp', isLowHp);
 
-    // Update 5 status/buff dots under player bar
     const inSafe = this.store.currentMapId === MAP_ID.STARHAVEN_BASE || isInSafeZone(this.store.selfTx, this.store.selfTy);
     const dotStates = [
       inSafe,
@@ -232,25 +228,20 @@ export class HudTopLeft {
     this.mpFillEl = mpBar.fill;
     this.mpTextEl = mpBar.text;
 
-    // 5 clean circular nav icons (mounted beside minimap on desktop/landscape, below vitals on narrow portrait)
+    // Minimal 3-button menu: left of minimap in landscape, below minimap in portrait
     this.navBarEl = document.createElement('div');
     this.navBarEl.className = 'spark-tr-nav';
     this.navBarEl.append(
-      this.makeToggleBtn('btn-toggle-inv', 'Bag (B)', 'spark-btn-bag', createBagIcon(15), this.actions.onToggleBag),
-      this.makeToggleBtn('btn-toggle-stats', 'Character (C)', 'spark-btn-stats', createStatsIcon(15), this.actions.onToggleStats),
-      this.makeToggleBtn('btn-toggle-spells', 'Skills (K)', 'spark-btn-spells', createSpellbookIcon(15), this.actions.onToggleSpellbook),
-      this.makeToggleBtn('btn-toggle-emote', 'Emotes (L)', 'spark-btn-emote', createEmoteIcon(15), this.actions.onToggleEmotes),
-      this.makeToggleBtn('btn-toggle-quests', 'Quests (T)', 'spark-btn-quests', createQuestIcon(15), this.actions.onToggleQuests),
-      this.makeToggleBtn('btn-toggle-settings', 'Menu (Esc)', 'spark-btn-settings', createSettingsIcon(15), this.actions.onToggleSettings),
+      this.makeToggleBtn('btn-toggle-inv', 'Bag', 'spark-btn-bag', createBagIcon(16), this.actions.onToggleBag),
+      this.makeToggleBtn('btn-toggle-stats', 'Stats', 'spark-btn-stats', createStatsIcon(16), this.actions.onToggleStats),
+      this.makeToggleBtn('btn-toggle-settings', 'Settings', 'spark-btn-settings', createSettingsIcon(16), this.actions.onToggleSettings),
     );
 
     const buffRow = document.createElement('div');
     buffRow.className = 'spark-buff-dots';
-    const dotTitles = ['Safe Zone', 'Shield Guard', 'Spell Armed', 'Cast Ready', 'Vitals Healthy'];
     for (let i = 0; i < 5; i++) {
       const dot = document.createElement('span');
       dot.className = `spark-buff-dot spark-buff-dot-${i + 1}`;
-      dot.title = dotTitles[i] ?? '';
       this.buffDots.push(dot);
       buffRow.appendChild(dot);
     }
@@ -258,12 +249,11 @@ export class HudTopLeft {
     vitals.append(nameRow, hpBar.bar, mpBar.bar, buffRow);
     heroRow.append(this.portraitWrapEl, vitals);
 
-    // Compact right-side quest tracker card (mounted standalone by HudController under minimap)
     this.questMiniEl = document.createElement('button');
     this.questMiniEl.id = 'btn-quest-reminder';
     this.questMiniEl.type = 'button';
     this.questMiniEl.className = 'spark-quest-mini';
-    this.questMiniEl.title = 'Open Quests (T)';
+    this.questMiniEl.title = 'Quests';
     this.questMiniEl.textContent = '✦ 0/15 Purge the Outpost';
     this.questMiniEl.addEventListener('click', () => this.actions.onToggleQuests());
 

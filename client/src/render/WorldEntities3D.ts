@@ -1,6 +1,7 @@
 // made by alienGraphs | client/src/render/WorldEntities3D.ts
 import { ENTITY_ANIM_STATE, ENTITY_FLAG_BITS, ENTITY_KIND, ITEM_ID } from '@rpg/shared';
 import type { ClientEntity } from '../net/WorldStateStore.js';
+import { ACTIVE_VISUAL_MODE, PixelHeroSprite3D } from './EntityVisualAdapter.js';
 import { HeroRig3D } from './HeroRig3D.js';
 import type { IsoProjection } from './IsoProjection.js';
 import { MonsterRig3D } from './MonsterRig3D.js';
@@ -22,10 +23,11 @@ function dropRarityHex(itemId: number): number {
   return 0xffe48a;
 }
 
-// ===== 3D ENTITY POOL MANAGER =====
+// ===== 3D ENTITY POOL MANAGER (PIXEL PLACEHOLDERS OR TRANSMUTOR GLB/3D RIGS) =====
 export class WorldEntities3D {
   private readonly group = new THREE.Group();
-  private readonly heroes = new Map<number, HeroRig3D>();
+  private readonly heroes3d = new Map<number, HeroRig3D>();
+  private readonly heroesPixel = new Map<number, PixelHeroSprite3D>();
   private readonly mobs = new Map<number, MonsterRig3D>();
   private readonly chests = new Map<number, ChestEntry>();
   private readonly drops = new Map<number, DropEntry>();
@@ -33,10 +35,10 @@ export class WorldEntities3D {
   private readonly prevPos = new Map<number, { x: number; y: number }>();
   private readonly seenIds = new Set<number>();
 
+  // Target selection ring shown ONLY on targeted monsters/NPCs, never under the player.
   private readonly targetGroup: THREE.Group;
   private readonly targetHexMesh: THREE.Mesh;
   private readonly targetOuterRing: THREE.Mesh;
-  private readonly graceRing: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
@@ -73,15 +75,7 @@ export class WorldEntities3D {
     this.targetOuterRing.position.y = 0.01;
     this.targetGroup.add(this.targetHexMesh, this.targetOuterRing);
 
-    this.graceRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.76, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
-    );
-    this.graceRing.rotation.x = -Math.PI / 2;
-    this.graceRing.position.y = 0.06;
-    this.graceRing.visible = false;
-
-    this.group.add(this.targetGroup, this.graceRing);
+    this.group.add(this.targetGroup);
   }
 
   private buildPortal(): PortalEntry {
@@ -177,7 +171,6 @@ export class WorldEntities3D {
   ): void {
     this.seenIds.clear();
     this.targetGroup.visible = false;
-    this.graceRing.visible = false;
     const realNowMs = performance.now();
     const entities = store.entities;
 
@@ -194,8 +187,7 @@ export class WorldEntities3D {
       const isSelf = id === store.selfId;
       const isDead = ent.animState === ENTITY_ANIM_STATE.DEAD ||
         (ent.hpOrQty <= 0 && ent.kind !== ENTITY_KIND.GROUND_DROP && ent.kind !== ENTITY_KIND.NPC && ent.kind !== ENTITY_KIND.PORTAL && ent.kind !== ENTITY_KIND.CHEST);
-      const isTarget = id === store.selectedTargetId && !isDead;
-      const wakeGrace = !isDead && (((ent.facingAndFlags & ENTITY_FLAG_BITS.WAKE_GRACE) !== 0) || (isSelf && store.lastServerTick < store.graceUntilTick));
+      const isTarget = !isSelf && id === store.selectedTargetId && !isDead;
 
       if (isTarget) {
         this.targetGroup.visible = true;
@@ -204,10 +196,6 @@ export class WorldEntities3D {
         this.targetGroup.scale.set(pulse, 1, pulse);
         this.targetHexMesh.rotation.z = nowSec * 1.15;
         (this.targetOuterRing.material as THREE.MeshBasicMaterial).color.setHex(ent.kind === ENTITY_KIND.MONSTER ? 0xff6a54 : 0x62f0ff);
-      }
-      if (wakeGrace && isSelf) {
-        this.graceRing.visible = true;
-        this.graceRing.position.set(ent.renderX, 0.06, ent.renderY);
       }
 
       if (ent.kind === ENTITY_KIND.PLAYER) {
@@ -236,7 +224,8 @@ export class WorldEntities3D {
       }
     }
 
-    this.pruneMap(this.heroes, (h) => h.root);
+    this.pruneMap(this.heroes3d, (h) => h.root);
+    this.pruneMap(this.heroesPixel, (h) => h.root, (h) => h.dispose());
     this.pruneMap(this.mobs, (m) => m.root);
     this.pruneMap(this.portals, (p) => p.group);
     this.pruneMap(this.chests, (c) => c.group);
@@ -251,9 +240,6 @@ export class WorldEntities3D {
     isDead: boolean, speed: number, realNowMs: number, dtSec: number, nowSec: number,
     onFootstep?: (wx: number, wy: number, isRun: boolean) => void,
   ): void {
-    let rig = this.heroes.get(ent.entityId);
-    if (!rig) { rig = new HeroRig3D(isSelf); this.heroes.set(ent.entityId, rig); this.group.add(rig.root); }
-
     const dir8 = isSelf && store.localFacingDir8 >= 0 ? store.localFacingDir8 : (ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK);
     const localSpeed = isSelf ? Math.hypot(store.localMoveWx, store.localMoveWy) * (store.localSprinting ? 7.4 : 4.6) : 0;
     const moveSpeed = isSelf ? Math.max(localSpeed, speed) : speed;
@@ -263,30 +249,33 @@ export class WorldEntities3D {
     const atkAge = isSelf && store.lastAttackAtMs > 0 ? realNowMs - store.lastAttackAtMs : 9999;
     const attackProg = !isDead && (atkAge < 280 ? atkAge / 280 : ent.animState === ENTITY_ANIM_STATE.ATTACK ? 0.5 : -1);
     const casting = !isDead && (ent.animState === ENTITY_ANIM_STATE.CAST || (isSelf && realNowMs < store.castLockUntilMs));
+    const hurt = !isDead && (ent.animState === ENTITY_ANIM_STATE.HIT || ent.hitFlashUntilMs > realNowMs);
+    const jumpZ = isSelf && !isDead ? store.getSelfJumpZ(realNowMs) : 0;
+
+    if (ACTIVE_VISUAL_MODE === 'pixel') {
+      let spr = this.heroesPixel.get(ent.entityId);
+      if (!spr) { spr = new PixelHeroSprite3D(isSelf); this.heroesPixel.set(ent.entityId, spr); this.group.add(spr.root); }
+      const screenDir8 = proj.worldDirToScreenDir8(dir8);
+      spr.update(
+        { wx: ent.renderX, wy: ent.renderY, jumpZ, screenDir8, moveSpeed, sprinting, dashing, defending, attackProg, casting, hurt, dead: isDead },
+        dtSec,
+      );
+      return;
+    }
+
+    let rig = this.heroes3d.get(ent.entityId);
+    if (!rig) { rig = new HeroRig3D(isSelf); this.heroes3d.set(ent.entityId, rig); this.group.add(rig.root); }
     const targetYawRad = isSelf && proj.isShowcaseActive() && moveSpeed < 0.1
       ? proj.yawRad + 0.18
       : proj.dir8ToYawRad(dir8);
 
     rig.update(
       {
-        wx: ent.renderX,
-        wy: ent.renderY,
-        jumpZ: isSelf && !isDead ? store.getSelfJumpZ(realNowMs) : 0,
-        targetYawRad,
-        moveSpeed,
-        sprinting,
-        dashing,
-        defending,
-        attackProg,
-        casting,
-        hurt: !isDead && (ent.animState === ENTITY_ANIM_STATE.HIT || ent.hitFlashUntilMs > realNowMs),
-        dead: isDead,
+        wx: ent.renderX, wy: ent.renderY, jumpZ, targetYawRad, moveSpeed, sprinting, dashing, defending, attackProg, casting, hurt, dead: isDead,
         weaponId: isSelf ? getStoreEquipWeaponId(store) : 0,
         headgearId: isSelf ? getStoreEquipHeadgearId(store) : 0,
       },
-      dtSec,
-      nowSec,
-      onFootstep,
+      dtSec, nowSec, onFootstep,
     );
   }
 
@@ -303,23 +292,22 @@ export class WorldEntities3D {
     const dir8 = ent.kind === ENTITY_KIND.NPC ? 3 : (ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK);
     rig.update(
       {
-        wx: ent.renderX,
-        wy: ent.renderY,
+        wx: ent.renderX, wy: ent.renderY,
         targetYawRad: proj.dir8ToYawRad(dir8),
         animState: ent.animState,
         moving: speed > 0.2,
         hurt: !isDead && (ent.animState === ENTITY_ANIM_STATE.HIT || ent.hitFlashUntilMs > realNowMs),
         dead: isDead,
       },
-      dtSec,
-      nowSec,
+      dtSec, nowSec,
     );
   }
 
-  private pruneMap<T>(map: Map<number, T>, getObj: (v: T) => THREE.Object3D): void {
+  private pruneMap<T>(map: Map<number, T>, getObj: (v: T) => THREE.Object3D, onDispose?: (v: T) => void): void {
     for (const [id, entry] of map) {
       if (!this.seenIds.has(id)) {
         this.group.remove(getObj(entry));
+        onDispose?.(entry);
         map.delete(id);
       }
     }

@@ -71,32 +71,30 @@ export function findKafraEntityId(store: WorldStateStore): number {
   return KAFRA_FALLBACK_ENTITY_ID;
 }
 
+// Single-step free movement target — eliminates the 3-4 tile grid-glide on joystick/key release.
 export function computeWasdTargetTile(
   store: WorldStateStore, wx: number, wy: number, sprinting = false,
 ): { tx: number; ty: number } | null {
   const selfEnt = store.getEntityById(store.selfId);
   const baseX = selfEnt ? selfEnt.renderX : store.selfTx;
   const baseY = selfEnt ? selfEnt.renderY : store.selfTy;
-  const stepDist = sprinting ? 4 : 3;
+  const stepDist = sprinting ? 1.55 : 1.05;
   const tx = clampTile(Math.round(baseX + wx * stepDist));
   const ty = clampTile(Math.round(baseY + wy * stepDist));
   if (tx === store.selfTx && ty === store.selfTy) return null;
 
   const mapId = store.currentMapId;
   if (isBlockedMapTile(mapId, tx, ty)) {
-    const altX = clampTile(Math.round(baseX + wx));
-    const altY = clampTile(Math.round(baseY + wy));
-    if ((altX !== store.selfTx || altY !== store.selfTy) && !isBlockedMapTile(mapId, altX, altY)) return { tx: altX, ty: altY };
-    const slideX = clampTile(Math.round(baseX + wx * 2));
+    const slideX = clampTile(Math.round(baseX + wx));
     if (slideX !== store.selfTx && !isBlockedMapTile(mapId, slideX, store.selfTy)) return { tx: slideX, ty: store.selfTy };
-    const slideY = clampTile(Math.round(baseY + wy * 2));
+    const slideY = clampTile(Math.round(baseY + wy));
     if (slideY !== store.selfTy && !isBlockedMapTile(mapId, store.selfTx, slideY)) return { tx: store.selfTx, ty: slideY };
     return null;
   }
   return { tx, ty };
 }
 
-// ===== DIRECTIONAL BASIC ATTACK (MOBILE ATTACK STICK) =====
+// ===== DIRECTIONAL BASIC ATTACK (CENTER ATTACK BUTTON / STICK) =====
 export function performDirectionalAttack(
   ctx: GameplayActionContext, worldDirX: number, worldDirY: number, nowMs: number,
 ): void {
@@ -198,7 +196,6 @@ export function triggerSpellSlot(
     return;
   }
 
-  // Desktop: Instant smart-cast toward live mouse cursor (or selected target / facing direction)
   if (!isMobileMode()) {
     store.aimSpellId = 0;
     let rawTx = store.aimTx;
@@ -220,7 +217,6 @@ export function triggerSpellSlot(
     return;
   }
 
-  // Mobile: 2-tap + drag-aim preview
   if (store.aimSpellId === spellId) { store.aimSpellId = 0; return; }
   store.aimSpellId = spellId;
   const dirIdx = store.localFacingDir8 >= 0 ? (store.localFacingDir8 & 7) : 4;
@@ -325,8 +321,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
     }
   }
 
-  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }
-  store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
+  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }\n  store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
   if (ev.tapCount < 2) return;
   scene.vfx.spawnMoveRipple(ev.tile.tx, ev.tile.ty);
   store.autoAttackTargetId = 0;
