@@ -321,7 +321,8 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
     }
   }
 
-  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }\n  store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
+  if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }
+  store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
   if (ev.tapCount < 2) return;
   scene.vfx.spawnMoveRipple(ev.tile.tx, ev.tile.ty);
   store.autoAttackTargetId = 0;
