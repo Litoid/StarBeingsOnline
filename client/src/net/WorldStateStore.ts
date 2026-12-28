@@ -118,7 +118,7 @@ export class WorldStateStore {
   setLocalMoveInput(wx: number, wy: number, dir8: number, sprinting = false): void {
     this.localMoveWx = wx;
     this.localMoveWy = wy;
-    this.localSprinting = sprinting && (wx !== 0 || wy !== 0);
+    this.localSprinting = sprinting && !this.defendActive && (wx !== 0 || wy !== 0);
     if (wx !== 0 || wy !== 0) {
       this.localFacingDir8 = dir8 & ENTITY_FLAG_BITS.DIR_MASK;
       const selfEnt = this.getEntityById(this.selfId);
@@ -199,7 +199,7 @@ export class WorldStateStore {
     this.questProgress = Math.max(0, pkt.questProgress | 0);
     this.questGoal = Math.max(1, pkt.questGoal | 0);
     this.currentMapId = pkt.mapId & 0xff;
-    this.warpReadyAtTick = pkt.warpReadyInTicks > 0 ? (this.lastServerTick + pkt.warpReadyInTicks) >>> 0 : 0;
+    this.warpReadyAtTick = pkt.warpReadyInTicks > 0 ? (this.lastServerTick + pkt.warpReadyInTicks) >>> 0 : this.warpReadyAtTick;
   }
 
   applyMapChange(pkt: S2CMapChangePacket): void {
@@ -306,7 +306,7 @@ export class WorldStateStore {
 
   applyCombatEvent(dstId: number, hpDelta: number, newHp: number, nowMs: number, flags = 0): void {
     const ent = this.getEntityById(dstId);
-    if (ent) { ent.hpOrQty = newHp; if (hpDelta < 0) ent.hitFlashUntilMs = nowMs + 160; }
+    if (ent) { ent.hpOrQty = newHp; if (hpDelta < 0) ent.hitFlashUntilMs = nowMs + 220; }
     if (dstId === this.autoAttackTargetId && newHp <= 0) this.autoAttackTargetId = 0;
     if (dstId === this.selfId) {
       this.selfHp = newHp;
@@ -372,6 +372,7 @@ export class WorldStateStore {
       currentMapId: this.currentMapId, playerDead: this.playerDead, freezeMode: this.freezeMode,
       defendActive: this.defendActive, localSprinting: this.localSprinting,
       localMoveWx: this.localMoveWx, localMoveWy: this.localMoveWy,
+      lastHitAtMs: this.lastHitAtMs,
       dashStartAtMs: this.dashStartAtMs, dashDurationMs: this.dashDurationMs,
       dashFromX: this.dashFromX, dashFromY: this.dashFromY, dashToX: this.dashToX, dashToY: this.dashToY,
     }, dtSec);

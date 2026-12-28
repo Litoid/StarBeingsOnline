@@ -35,7 +35,6 @@ export class WorldEntities3D {
   private readonly prevPos = new Map<number, { x: number; y: number }>();
   private readonly seenIds = new Set<number>();
 
-  // Target selection ring shown ONLY on targeted monsters/NPCs, never under the player.
   private readonly targetGroup: THREE.Group;
   private readonly targetHexMesh: THREE.Mesh;
   private readonly targetOuterRing: THREE.Mesh;
@@ -181,7 +180,9 @@ export class WorldEntities3D {
       this.seenIds.add(id);
 
       const prev = this.prevPos.get(id);
-      const speed = prev ? Math.hypot(ent.renderX - prev.x, ent.renderY - prev.y) / Math.max(0.008, dtSec) : 0;
+      const frameDx = prev ? ent.renderX - prev.x : 0;
+      const frameDy = prev ? ent.renderY - prev.y : 0;
+      const speed = prev ? Math.hypot(frameDx, frameDy) / Math.max(0.008, dtSec) : 0;
       this.prevPos.set(id, { x: ent.renderX, y: ent.renderY });
 
       const isSelf = id === store.selfId;
@@ -199,7 +200,7 @@ export class WorldEntities3D {
       }
 
       if (ent.kind === ENTITY_KIND.PLAYER) {
-        this.updateHero(ent, store, proj, isSelf, isDead, speed, realNowMs, dtSec, nowSec, onFootstep);
+        this.updateHero(ent, store, proj, isSelf, isDead, speed, frameDx, frameDy, realNowMs, dtSec, nowSec, onFootstep);
       } else if (ent.kind === ENTITY_KIND.MONSTER || ent.kind === ENTITY_KIND.NPC) {
         this.updateMob(ent, proj, isDead, speed, realNowMs, dtSec, nowSec);
       } else if (ent.kind === ENTITY_KIND.PORTAL) {
@@ -237,11 +238,18 @@ export class WorldEntities3D {
 
   private updateHero(
     ent: ClientEntity, store: RenderStoreView, proj: IsoProjection, isSelf: boolean,
-    isDead: boolean, speed: number, realNowMs: number, dtSec: number, nowSec: number,
+    isDead: boolean, speed: number, frameDx: number, frameDy: number,
+    realNowMs: number, dtSec: number, nowSec: number,
     onFootstep?: (wx: number, wy: number, isRun: boolean) => void,
   ): void {
-    const dir8 = isSelf && store.localFacingDir8 >= 0 ? store.localFacingDir8 : (ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK);
     const localSpeed = isSelf ? Math.hypot(store.localMoveWx, store.localMoveWy) * (store.localSprinting ? 7.4 : 4.6) : 0;
+    // Rotate sprite on BOTH WASD/joystick AND double-tap/click-to-move
+    let dir8 = isSelf && store.localFacingDir8 >= 0 ? store.localFacingDir8 : (ent.facingAndFlags & ENTITY_FLAG_BITS.DIR_MASK);
+    if (isSelf && localSpeed < 0.05 && speed > 0.18 && Math.hypot(frameDx, frameDy) > 0.002) {
+      dir8 = proj.worldVecToDir8(frameDx, frameDy);
+      (store as { localFacingDir8: number }).localFacingDir8 = dir8;
+    }
+
     const moveSpeed = isSelf ? Math.max(localSpeed, speed) : speed;
     const dashing = isSelf && store.dashStartAtMs > 0 && realNowMs - store.dashStartAtMs < store.dashDurationMs;
     const sprinting = isSelf ? !!store.localSprinting : (ent.facingAndFlags & ENTITY_FLAG_BITS.SPRINTING) !== 0;

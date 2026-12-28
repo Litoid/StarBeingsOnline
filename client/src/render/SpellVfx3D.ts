@@ -22,7 +22,7 @@ import { createHexRuneTexture } from './ToonMaterials.js';
 
 export type { ActiveCast3D, CastBanner3D, DamagePop3D };
 
-// ===== VOLUMETRIC 3D SPELL VFX, GROUND INDICATORS & MONOTONIC POP POOLS =====
+// ===== VOLUMETRIC 3D SPELL VFX, MAGIC RUNE TELEGRAPHS & MONOTONIC POP POOLS =====
 export class SpellVfx3D {
   hoverTx = -1;
   hoverTy = -1;
@@ -33,7 +33,9 @@ export class SpellVfx3D {
   private readonly particles: ParticleSystem3D;
   private readonly hoverDiamond: THREE.Mesh;
   private readonly moveRipple: THREE.Mesh;
-  private readonly aimRing: THREE.Mesh;
+  private readonly aimRuneGroup: THREE.Group;
+  private readonly aimHexFloor: THREE.Mesh;
+  private readonly aimOuterRing: THREE.Mesh;
   private readonly castRune: THREE.Group;
   private readonly castRibbonA: THREE.Mesh;
   private readonly castRibbonB: THREE.Mesh;
@@ -70,13 +72,38 @@ export class SpellVfx3D {
     this.moveRipple.position.y = 0.05;
     this.moveRipple.visible = false;
 
-    this.aimRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.86, 1.0, 32),
-      new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+    // Magic rune circle variation for spell area selection (matches cast circle)
+    this.aimRuneGroup = new THREE.Group();
+    this.aimHexFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 2.2),
+      new THREE.MeshBasicMaterial({
+        map: createHexRuneTexture(),
+        color: 0x5ef0ff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
-    this.aimRing.rotation.x = -Math.PI / 2;
-    this.aimRing.position.y = 0.06;
-    this.aimRing.visible = false;
+    this.aimHexFloor.rotation.x = -Math.PI / 2;
+
+    this.aimOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.04, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff0a8,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.aimOuterRing.rotation.x = -Math.PI / 2;
+    this.aimOuterRing.position.y = 0.01;
+    this.aimRuneGroup.add(this.aimHexFloor, this.aimOuterRing);
+    this.aimRuneGroup.position.y = 0.06;
+    this.aimRuneGroup.visible = false;
 
     // RO M-style swirling golden/elemental casting vortex + floor hex sigil
     this.castRune = new THREE.Group();
@@ -124,7 +151,7 @@ export class SpellVfx3D {
     this.castRune.position.y = 0.065;
     this.castRune.visible = false;
 
-    scene.add(this.hoverDiamond, this.moveRipple, this.aimRing, this.castRune);
+    scene.add(this.hoverDiamond, this.moveRipple, this.aimRuneGroup, this.castRune);
 
     const pools = createSpellVfxPools(scene);
     this.pools = pools;
@@ -136,7 +163,6 @@ export class SpellVfx3D {
     this.flashLights = pools.flashLights;
   }
 
-  // ===== PUBLIC FACADE (ZERO EXTERNAL TIMESTAMPS) =====
   setHoverTile(tx: number, ty: number): void { this.hoverTx = tx; this.hoverTy = ty; }
   setAttackAim(_active: boolean, _wx: number, _wy: number, _isRanged: boolean): void { /* mobile no-op */ }
 
@@ -331,7 +357,6 @@ export class SpellVfx3D {
     }
   }
 
-  // ===== PER-FRAME UPDATE (STRICTLY RELATIVE DT) =====
   update(dtSec: number, nowSec: number, store: RenderStoreView): void {
     this.hoverDiamond.visible = this.hoverTx >= 0 && this.hoverTy >= 0;
     if (this.hoverDiamond.visible) this.hoverDiamond.position.set(this.hoverTx, 0.04, this.hoverTy);
@@ -350,12 +375,16 @@ export class SpellVfx3D {
     const aimId = store.aimSpellId ?? 0;
     if (aimId > 0) {
       const spDef = getSpellById(aimId);
-      this.aimRing.visible = true;
-      this.aimRing.position.set(store.aimTx ?? store.selfTx, 0.06, store.aimTy ?? store.selfTy);
       const rad = spDef ? Math.max(1, spDef.aoeRadiusTiles) : 1.5;
-      this.aimRing.scale.set(rad, rad, 1);
+      const pulse = rad * (1 + Math.sin(nowSec * 5.2) * 0.05);
+      this.aimRuneGroup.visible = true;
+      this.aimRuneGroup.position.set(store.aimTx ?? store.selfTx, 0.06, store.aimTy ?? store.selfTy);
+      this.aimRuneGroup.scale.set(pulse, 1, pulse);
+      this.aimHexFloor.rotation.z = nowSec * 1.4;
+      this.aimOuterRing.rotation.z = -nowSec * 1.1;
+      (this.aimHexFloor.material as THREE.MeshBasicMaterial).color.setHex(elemColorHex(aimId));
     } else {
-      this.aimRing.visible = false;
+      this.aimRuneGroup.visible = false;
     }
 
     let selfCasting = false;

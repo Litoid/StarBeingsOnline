@@ -22,6 +22,11 @@ const MOVE_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ]);
+const CTRL_BLOCKED_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyR',
+  'KeyB', 'KeyC', 'KeyK', 'KeyL', 'KeyT', 'KeyV',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+]);
 const DOUBLE_TAP_RUN_MS = 280;
 const TOGGLE_DEBOUNCE_MS = 75;
 
@@ -40,7 +45,7 @@ function resolveKeyCode(ev: KeyboardEvent): string {
   return k;
 }
 
-// ===== WASD, DOUBLE-TAP RUN, CTRL SHIELD & WINDOW SHORTCUTS =====
+// ===== WASD, DOUBLE-TAP RUN, CTRL/V SHIELD (WITH CHROME SHORTCUT GUARD) =====
 export class WasdController {
   private readonly callbacks: WasdCallbacks;
   private readonly pressed = new Set<string>();
@@ -111,16 +116,20 @@ export class WasdController {
         return;
       }
 
+      // Block browser shortcuts (Ctrl+D bookmark, Ctrl+S save, Ctrl+A select all, etc.) when game has focus
+      if (ev.ctrlKey && CTRL_BLOCKED_KEYS.has(code)) {
+        ev.preventDefault();
+      }
+
       const wasDown = this.pressed.has(code);
       this.pressed.add(code);
 
       if (ev.repeat || wasDown) return;
 
-      // Double-tap any movement key within 280ms to sprint until all movement keys are released
       if (MOVE_KEYS.has(code)) {
         const now = performance.now();
         const prev = this.lastTapMs.get(code) ?? 0;
-        if (now - prev <= DOUBLE_TAP_RUN_MS) {
+        if (now - prev <= DOUBLE_TAP_RUN_MS && !this.guarding) {
           this.kbRunning = true;
           this.lastTapMs.set(code, 0);
         } else {
@@ -129,11 +138,12 @@ export class WasdController {
         return;
       }
 
-      // Hold Control = Shield Guard (replaces V)
-      if (code === 'ControlLeft' || code === 'ControlRight') {
+      // Hold Control or V = Shield Guard
+      if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyV') {
         ev.preventDefault();
         if (!this.guarding) {
           this.guarding = true;
+          this.kbRunning = false;
           this.callbacks.onSetDefend?.(true);
         }
         return;
@@ -165,6 +175,8 @@ export class WasdController {
         this.callbacks.onSpellSlot(2);
       } else if (code === 'Digit4') {
         this.callbacks.onSpellSlot(3);
+      } else if (code === 'Digit5') {
+        this.callbacks.onSpellSlot(4);
       } else if (code === 'KeyQ') {
         this.callbacks.onUseHpPotion();
       } else if (code === 'KeyE') {
@@ -191,8 +203,8 @@ export class WasdController {
       if (MOVE_KEYS.has(code) && !this.hasAnyMoveKey()) {
         this.kbRunning = false;
       }
-      if ((code === 'ControlLeft' || code === 'ControlRight') && this.guarding) {
-        if (!this.pressed.has('ControlLeft') && !this.pressed.has('ControlRight')) {
+      if ((code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyV') && this.guarding) {
+        if (!this.pressed.has('ControlLeft') && !this.pressed.has('ControlRight') && !this.pressed.has('KeyV')) {
           this.guarding = false;
           this.callbacks.onSetDefend?.(false);
         }
@@ -210,21 +222,21 @@ export class WasdController {
       }
     };
 
-    window.addEventListener('keydown', this.boundDown);
-    window.addEventListener('keyup', this.boundUp);
+    window.addEventListener('keydown', this.boundDown, { capture: true });
+    window.addEventListener('keyup', this.boundUp, { capture: true });
     window.addEventListener('blur', this.boundBlur);
 
     this.moveTimer = window.setInterval(() => {
       const vec = this.getMoveVector();
       if (Math.hypot(vec.dx, vec.dy) > 0.15) {
-        this.callbacks.onMoveVector(vec.dx, vec.dy, this.kbRunning);
+        this.callbacks.onMoveVector(vec.dx, vec.dy, this.kbRunning && !this.guarding);
       }
     }, 100);
   }
 
   detach(): void {
-    if (this.boundDown) { window.removeEventListener('keydown', this.boundDown); this.boundDown = null; }
-    if (this.boundUp) { window.removeEventListener('keyup', this.boundUp); this.boundUp = null; }
+    if (this.boundDown) { window.removeEventListener('keydown', this.boundDown, { capture: true }); this.boundDown = null; }
+    if (this.boundUp) { window.removeEventListener('keyup', this.boundUp, { capture: true }); this.boundUp = null; }
     if (this.boundBlur) { window.removeEventListener('blur', this.boundBlur); this.boundBlur = null; }
     if (this.moveTimer !== 0) { window.clearInterval(this.moveTimer); this.moveTimer = 0; }
     this.pressed.clear();

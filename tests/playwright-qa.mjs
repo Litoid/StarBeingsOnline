@@ -56,30 +56,29 @@ async function runDesktopCheck(browser) {
     const modeDesktop = document.body.classList.contains('mode-desktop');
     const atkStick = document.getElementById('btn-attack-stick');
     const atkHidden = !atkStick || getComputedStyle(atkStick).display === 'none';
-    const shieldKey = document.querySelector('#btn-shield-defend .spark-hb-key')?.textContent || '';
+    const hasSkill5 = !!document.getElementById('btn-skill-slot-5');
+    const hasDash = !!document.getElementById('btn-warp-dash');
+    const hasJump = !!document.getElementById('btn-jump');
     const bar = document.getElementById('ro-skillbar');
     const barRect = bar?.getBoundingClientRect();
     const barCentered = !!barRect && Math.abs((barRect.left + barRect.right) / 2 - window.innerWidth / 2) < 60;
-    return { modeDesktop, atkHidden, shieldKey, barCentered };
+    return { modeDesktop, atkHidden, hasSkill5, hasDash, hasJump, barCentered };
   });
   if (!uiChecks.modeDesktop) throw new Error('[QA:desktop] Missing body.mode-desktop');
   if (!uiChecks.atkHidden) throw new Error('[QA:desktop] Attack joystick must be hidden on desktop');
-  if (uiChecks.shieldKey !== 'Ctrl') throw new Error(`[QA:desktop] Shield key expected Ctrl, got "${uiChecks.shieldKey}"`);
+  if (!uiChecks.hasSkill5 || !uiChecks.hasDash || !uiChecks.hasJump) throw new Error('[QA:desktop] Missing RO wheel controls');
   if (!uiChecks.barCentered) throw new Error('[QA:desktop] Hotbar must be centered at bottom');
 
-  // Double-click ground must not break canvas or rAF loop
   await page.mouse.dblclick(760, 400);
   await page.waitForTimeout(350);
   await assertCanvasRendered(page, 'desktop-after-dblclick');
 
-  // Double-tap D run
   await page.keyboard.press('KeyD');
   await page.waitForTimeout(90);
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(350);
   await page.keyboard.up('KeyD');
 
-  // Window shortcuts: K, B, C, T, L, Esc
   const expectOpen = async (key, selector, label) => {
     await page.keyboard.press(key);
     await page.waitForTimeout(120);
@@ -96,7 +95,6 @@ async function runDesktopCheck(browser) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
 
-  // Emote plays above head, NEVER on portrait
   await expectOpen('KeyL', '#ro-emote-pop', 'Emotes (L)');
   await page.locator('.spark-emote-btn').nth(1).click();
   await page.waitForTimeout(250);

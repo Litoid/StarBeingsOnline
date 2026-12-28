@@ -27,6 +27,8 @@ import { isBlockedMapTile } from './render/TwilightMaps.js';
 import { HudController } from './ui/HudController.js';
 
 const STICK_ATTACK_CD_MS = 420;
+const DASH_COOLDOWN_MS = 2000;
+const HITSTUN_LOCK_MS = 260;
 
 function buildWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -92,7 +94,7 @@ async function bootstrap(): Promise<void> {
 
   const dispatchAction = (action: Readonly<QueuedPlayerAction>): void => {
     if (store.playerDead) return;
-    const isSprinting = kbRunning || joySprinting;
+    const isSprinting = (kbRunning || joySprinting) && !store.defendActive;
     if (qaMode) {
       if (action.kind === QUEUED_ACTION_KIND.MOVE) {
         store.selfTx = action.tx; store.selfTy = action.ty;
@@ -152,7 +154,8 @@ async function bootstrap(): Promise<void> {
   const triggerDash = (): void => {
     if (store.playerDead) return;
     const nowMs = performance.now();
-    if (store.dashStartAtMs > 0 && nowMs - store.dashStartAtMs < store.dashDurationMs + 140) return;
+    if (store.lastDashAtMs > 0 && nowMs - store.lastDashAtMs < DASH_COOLDOWN_MS) return;
+    if (store.lastHitAtMs > 0 && nowMs - store.lastHitAtMs < HITSTUN_LOCK_MS) return;
     recordActivity();
     const selfEnt = store.getEntityById(store.selfId);
     const fromX = selfEnt ? selfEnt.renderX : store.selfTx;
@@ -169,6 +172,7 @@ async function bootstrap(): Promise<void> {
     }
     if (tx === baseTx && ty === baseTy) { sound.playBlocked(); return; }
     store.lastDashAtMs = nowMs; store.dashStartAtMs = nowMs;
+    store.warpReadyAtTick = (store.lastServerTick + 20) >>> 0;
     store.dashFromX = fromX; store.dashFromY = fromY; store.dashToX = tx; store.dashToY = ty;
     store.selfTx = tx; store.selfTy = ty;
     if (selfEnt) { selfEnt.tx = tx; selfEnt.ty = ty; }
@@ -245,12 +249,13 @@ async function bootstrap(): Promise<void> {
   const wasd = new WasdController({
     onMoveVector: (dx, dy, sprinting) => {
       if (store.playerDead) return;
+      if (store.lastHitAtMs > 0 && performance.now() - store.lastHitAtMs < HITSTUN_LOCK_MS) return;
       recordActivity();
-      kbRunning = sprinting;
+      kbRunning = sprinting && !store.defendActive;
       store.autoAttackTargetId = 0;
       const worldDir = scene.proj.screenDirToWorldDir(dx, dy);
       if (worldDir.wx === 0 && worldDir.wy === 0) return;
-      const target = computeWasdTargetTile(store, worldDir.wx, worldDir.wy, sprinting || joySprinting);
+      const target = computeWasdTargetTile(store, worldDir.wx, worldDir.wy, (sprinting || joySprinting) && !store.defendActive);
       if (!target) return;
       submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
     },
@@ -340,9 +345,10 @@ async function bootstrap(): Promise<void> {
   const uiLoop = (nowMs: number): void => {
     const moveVec = wasd.getMoveVector();
     const moveMag = Math.hypot(moveVec.dx, moveVec.dy);
-    kbRunning = wasd.isRunning();
-    const sprinting = kbRunning || joySprinting;
-    if (!store.playerDead && moveMag > 0.12) {
+    kbRunning = wasd.isRunning() && !store.defendActive;
+    const sprinting = (kbRunning || joySprinting) && !store.defendActive;
+    const hitStunned = store.lastHitAtMs > 0 && nowMs - store.lastHitAtMs < HITSTUN_LOCK_MS;
+    if (!store.playerDead && !hitStunned && moveMag > 0.12) {
       const worldDir = scene.proj.screenDirToWorldDir(moveVec.dx, moveVec.dy);
       const scale = Math.min(1, moveMag);
       const dir8 = scene.proj.worldVecToDir8(worldDir.wx, worldDir.wy);

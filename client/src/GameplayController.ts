@@ -71,7 +71,7 @@ export function findKafraEntityId(store: WorldStateStore): number {
   return KAFRA_FALLBACK_ENTITY_ID;
 }
 
-// Single-step free movement target — eliminates the 3-4 tile grid-glide on joystick/key release.
+// Single-step free movement target — eliminates 3-4 tile grid-glide on stop.
 export function computeWasdTargetTile(
   store: WorldStateStore, wx: number, wy: number, sprinting = false,
 ): { tx: number; ty: number } | null {
@@ -94,7 +94,6 @@ export function computeWasdTargetTile(
   return { tx, ty };
 }
 
-// ===== DIRECTIONAL BASIC ATTACK (CENTER ATTACK BUTTON / STICK) =====
 export function performDirectionalAttack(
   ctx: GameplayActionContext, worldDirX: number, worldDirY: number, nowMs: number,
 ): void {
@@ -146,7 +145,6 @@ export function performDirectionalAttack(
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== DESKTOP SMART-CAST + MOBILE 2-TAP AIM SPELL CASTING =====
 export function fireSpellAt(
   ctx: GameplayActionContext, hotbarSlot: number, spellId: number,
   targetEntityId: number, tx: number, ty: number,
@@ -254,13 +252,23 @@ export function tickAutoAttack(ctx: GameplayActionContext, nowMs: number): void 
   if (!target || !target.active || target.kind !== ENTITY_KIND.MONSTER || target.hpOrQty <= 0) {
     store.autoAttackTargetId = 0; return;
   }
+  const dx = target.renderX - store.selfTx;
+  const dy = target.renderY - store.selfTy;
+  const euclid = Math.hypot(dx, dy);
+  if (euclid > 0.05) store.localFacingDir8 = scene.proj.worldVecToDir8(dx / euclid, dy / euclid);
+
   const ranged = isRangedWeaponItem(store.equipIds[0] ?? 0);
   const maxRange = ranged ? 8 : 2;
   const dist = chebyshevDistance(store.selfTx, store.selfTy, target.tx, target.ty);
   if (dist > maxRange) {
     if (nowMs >= store.autoAttackNextAtMs) {
       store.autoAttackNextAtMs = nowMs + 300;
-      ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: target.tx, ty: target.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
+      // Stop 1 tile beside the enemy instead of standing on top of it
+      const ux = euclid > 0.05 ? dx / euclid : 0;
+      const uy = euclid > 0.05 ? dy / euclid : 0;
+      const stopTx = clampTile(Math.round(target.tx - ux));
+      const stopTy = clampTile(Math.round(target.ty - uy));
+      ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: stopTx, ty: stopTy, slotId: 0, skillId: 1, targetEntityId: 0 });
     }
     return;
   }
@@ -272,7 +280,18 @@ export function tickAutoAttack(ctx: GameplayActionContext, nowMs: number): void 
   store.lastAttackAtMs = nowMs;
 }
 
-// ===== CANVAS TAP / CLICK HANDLER =====
+function faceTowardPoint(store: WorldStateStore, scene: IsometricScene, tx: number, ty: number): void {
+  const selfEnt = store.getEntityById(store.selfId);
+  const sx = selfEnt ? selfEnt.renderX : store.selfTx;
+  const sy = selfEnt ? selfEnt.renderY : store.selfTy;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const len = Math.hypot(dx, dy);
+  if (len > 0.05) {
+    store.localFacingDir8 = scene.proj.worldVecToDir8(dx / len, dy / len);
+  }
+}
+
 export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): void {
   const { store, scene, sound } = ctx;
   const transport = ctx.transport();
@@ -285,12 +304,14 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
   if (ev.entity) {
     const dist = chebyshevDistance(store.selfTx, store.selfTy, ev.entity.tx, ev.entity.ty);
     if (ev.entity.kind === ENTITY_KIND.GROUND_DROP) {
+      faceTowardPoint(store, scene, ev.entity.tx, ev.entity.ty);
       ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.PICKUP, tx: ev.entity.tx, ty: ev.entity.ty, slotId: 0, skillId: 1, targetEntityId: ev.entity.entityId });
       return;
     }
     if (ev.entity.kind === ENTITY_KIND.NPC) {
       store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
       if (ev.tapCount < 2) return;
+      faceTowardPoint(store, scene, ev.entity.tx, ev.entity.ty);
       scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
       if (ev.entity.archetypeOrItemId === NPC_KIND.KAFRA_WARP) { sound.playNpcChime(); hud?.openWarpModal(); }
       else if (ev.entity.archetypeOrItemId === NPC_KIND.HEALER) {
@@ -303,6 +324,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
     if (ev.entity.kind === ENTITY_KIND.PORTAL || ev.entity.kind === ENTITY_KIND.CHEST) {
       store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
       if (ev.tapCount < 2) return;
+      faceTowardPoint(store, scene, ev.entity.tx, ev.entity.ty);
       scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
       if (dist <= 3) transport?.sendInteract(ev.entity.entityId, 0);
       else {
@@ -314,6 +336,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
     if (ev.entity.kind === ENTITY_KIND.MONSTER) {
       store.selectedTargetId = ev.entity.entityId; store.selectedTx = ev.entity.tx; store.selectedTy = ev.entity.ty;
       if (ev.tapCount < 2) { if (store.autoAttackTargetId !== ev.entity.entityId) store.autoAttackTargetId = 0; return; }
+      faceTowardPoint(store, scene, ev.entity.tx, ev.entity.ty);
       scene.vfx.spawnMoveRipple(ev.entity.tx, ev.entity.ty);
       store.autoAttackTargetId = ev.entity.entityId; store.autoAttackNextAtMs = 0;
       tickAutoAttack(ctx, performance.now());
@@ -324,6 +347,7 @@ export function handleCanvasTap(ctx: GameplayActionContext, ev: SceneTapEvent): 
   if (isBlockedMapTile(store.currentMapId, ev.tile.tx, ev.tile.ty)) { sound.playBlocked(); return; }
   store.selectedTargetId = 0; store.selectedTx = ev.tile.tx; store.selectedTy = ev.tile.ty;
   if (ev.tapCount < 2) return;
+  faceTowardPoint(store, scene, ev.tile.tx, ev.tile.ty);
   scene.vfx.spawnMoveRipple(ev.tile.tx, ev.tile.ty);
   store.autoAttackTargetId = 0;
   ctx.submitPlayerAction({ kind: QUEUED_ACTION_KIND.MOVE, tx: ev.tile.tx, ty: ev.tile.ty, slotId: 0, skillId: 1, targetEntityId: 0 });
