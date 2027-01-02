@@ -149,30 +149,16 @@ async function main() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    const baseQuery = 'qa=1&capture=1&freeze=1.5&seed=1337&level=0';
+    const baseQuery = 'qa=1&capture=1&freeze=1.5&seed=1337';
     const shots = [
-      { name: 'desktop-l0-3d', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}` },
-      {
-        name: 'desktop-l0-pixel',
-        width: 1280,
-        height: 720,
-        mobile: false,
-        url: `${BASE_URL}/?${baseQuery}&hero=pixel`,
-      },
-      {
-        name: 'desktop-settings-gfx',
-        width: 1280,
-        height: 720,
-        mobile: false,
-        url: `${BASE_URL}/?${baseQuery}`,
-        script: `(() => {
-          document.getElementById('ro-settings-modal')?.classList.remove('ro-hidden');
-          const d = document.getElementById('ro-graphics-drawer');
-          if (d) d.open = true;
-          return true;
-        })()`,
-      },
-      { name: 'mobile-l0-3d', width: 390, height: 844, mobile: true, url: `${BASE_URL}/?${baseQuery}` },
+      { name: 'desktop-starhaven-l0', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=0` },
+      { name: 'desktop-starhaven-l1', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=1` },
+      { name: 'desktop-starhaven-l2', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=2` },
+      { name: 'desktop-starhaven-l3-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=day` },
+      { name: 'desktop-starhaven-l3-evening', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=evening` },
+      { name: 'desktop-starhaven-l3-night', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=night` },
+      { name: 'mobile-starhaven-l3-day', width: 390, height: 844, mobile: true, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=day` },
+      { name: 'desktop-nebula-l3-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=1&level=3&mood=day` },
     ];
 
     const results = [];
@@ -186,7 +172,7 @@ async function main() {
     for (const r of results) {
       const t = r.telemetry || {};
       console.log(
-        `[CAPTURE] ${r.name} (${r.width}x${r.height}) | L${t.level} hero=${t.heroMode} hdr=${t.hdrActive} calls=${t.calls} tris=${t.triangles} fps=${t.fps}`,
+        `[CAPTURE] ${r.name} (${r.width}x${r.height}) | L${t.level} mood=${t.mood} hero=${t.heroMode} hdr=${t.hdrActive} calls=${t.calls} tris=${t.triangles} fps=${t.fps}`,
       );
     }
     if (errors.length > 0) {

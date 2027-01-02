@@ -2,6 +2,11 @@
 import { MAP_ID, SAFE_ZONE_MAX, SAFE_ZONE_MIN, TOWN_SPAWN_TX, TOWN_SPAWN_TY } from '@rpg/shared';
 import { THREE } from './ThreeTypes.js';
 import { addToonOutline, makeToonMat } from './ToonMaterials.js';
+export {
+  buildZoneFoliageInstanced,
+  type InstancedFoliageHandle,
+  type InstancedTreeCoord,
+} from './WorldFoliageInstanced.js';
 
 export type TreePalette = 'meadow' | 'twilight';
 

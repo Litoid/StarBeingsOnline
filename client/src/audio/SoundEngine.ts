@@ -1,16 +1,30 @@
 // made by alienGraphs | client/src/audio/SoundEngine.ts
-// Real HTMLAudio BGM player (wired when bgm URLs are configured) + filtered layered WebAudio SFX
+// Real HTMLAudio BGM player + procedural WebAudio zone ambiences + surface-aware footsteps & layered SFX.
+import { MAP_ID, SAFE_ZONE_MAX, SAFE_ZONE_MIN } from '@rpg/shared';
+import { ZoneAmbience } from './ZoneAmbience.js';
+
+export type FootstepSurface = 'stone' | 'meadow' | 'void';
+
+export function resolveFootstepSurface(mapId: number, tx: number, ty: number): FootstepSurface {
+  if (mapId === MAP_ID.VOID_VAULT) return 'void';
+  if (tx >= SAFE_ZONE_MIN - 0.5 && tx <= SAFE_ZONE_MAX + 0.5 && ty >= SAFE_ZONE_MIN - 0.5 && ty <= SAFE_ZONE_MAX + 0.5) {
+    return 'stone';
+  }
+  return 'meadow';
+}
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
+  private readonly ambience = new ZoneAmbience();
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmUrls: { town: string; field: string } = { town: '', field: '' };
   private bgmTrackKey: 'town' | 'field' | '' = '';
   private muted = false;
   private volume = 0.55;
   private inSafeZone = true;
+  private currentMapId: number = MAP_ID.STARHAVEN_BASE;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -54,7 +68,11 @@ export class SoundEngine {
       }
     }
     if (this.ctx.state !== 'running') {
-      void this.ctx.resume().catch(() => { /* retry on next gesture */ });
+      void this.ctx.resume().then(() => {
+        this.ambience.sync(this.ctx, this.masterGain, this.currentMapId, this.muted);
+      }).catch(() => { /* retry on next gesture */ });
+    } else {
+      this.ambience.sync(this.ctx, this.masterGain, this.currentMapId, this.muted);
     }
     this.syncBgmTrack();
   }
@@ -76,6 +94,7 @@ export class SoundEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
     }
+    this.ambience.sync(this.ctx, this.masterGain, this.currentMapId, muted);
     if (this.bgmAudio) {
       this.bgmAudio.volume = muted ? 0 : this.volume * 0.42;
       if (muted) this.bgmAudio.pause();
@@ -95,6 +114,13 @@ export class SoundEngine {
     if (this.inSafeZone === inSafeZone) return;
     this.inSafeZone = inSafeZone;
     this.syncBgmTrack();
+  }
+
+  setMapZone(mapId: number, inSafeZone: boolean): void {
+    this.currentMapId = mapId;
+    this.inSafeZone = inSafeZone;
+    this.syncBgmTrack();
+    this.ambience.sync(this.ctx, this.masterGain, mapId, this.muted);
   }
 
   private syncBgmTrack(): void {
@@ -190,15 +216,26 @@ export class SoundEngine {
 
   private stepAlt = false;
 
-  playFootstep(isRun = false): void {
+  playFootstep(isRun = false, surface: FootstepSurface = 'meadow'): void {
     this.stepAlt = !this.stepAlt;
-    const baseHz = this.stepAlt ? 118 : 136;
-    const thudVol = isRun ? 0.042 : 0.026;
-    const brushVol = isRun ? 0.018 : 0.01;
-    // Soft heel thud (low-passed, very short, organic left/right pitch alternation)
-    this.playFilteredTone(baseHz, 68, isRun ? 0.036 : 0.026, 'sine', thudVol, 320);
-    // Subtle ground brush
-    this.playNoiseBurst(isRun ? 0.028 : 0.018, 'bandpass', 920, 640, brushVol);
+    if (surface === 'stone') {
+      // Crisp Starhaven limestone plaza tap
+      const tapHz = this.stepAlt ? 215 : 248;
+      this.playFilteredTone(tapHz, 125, isRun ? 0.026 : 0.02, 'triangle', isRun ? 0.038 : 0.024, 950);
+      this.playNoiseBurst(isRun ? 0.02 : 0.015, 'bandpass', 1850, 980, isRun ? 0.02 : 0.012);
+      return;
+    }
+    if (surface === 'void') {
+      // Deep resonant Void Vault obsidian thud + metallic chime
+      const lowHz = this.stepAlt ? 82 : 94;
+      this.playFilteredTone(lowHz, 48, isRun ? 0.05 : 0.038, 'sine', isRun ? 0.048 : 0.03, 280);
+      this.playFilteredTone(this.stepAlt ? 520 : 590, 410, 0.032, 'sine', isRun ? 0.014 : 0.008, 1200);
+      return;
+    }
+    // Meadow grass/dirt: soft organic heel thud + grassy brush
+    const baseHz = this.stepAlt ? 114 : 132;
+    this.playFilteredTone(baseHz, 64, isRun ? 0.036 : 0.026, 'sine', isRun ? 0.04 : 0.024, 310);
+    this.playNoiseBurst(isRun ? 0.03 : 0.02, 'bandpass', 840, 560, isRun ? 0.02 : 0.011);
   }
 
   playStep(): void {

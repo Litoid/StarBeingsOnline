@@ -12,9 +12,19 @@ export interface ToonMatOptions {
   depthWrite?: boolean;
 }
 
+export interface SkyDomeUniforms {
+  uTime: { value: number };
+  uZenith: { value: THREE.Color };
+  uMid: { value: THREE.Color };
+  uHorizon: { value: THREE.Color };
+  uCloud: { value: THREE.Color };
+  uCloudAlpha: { value: number };
+  uStars: { value: number };
+}
+
 export interface SkyDomeHandle {
   mesh: THREE.Mesh;
-  uniforms: { uTime: { value: number } };
+  uniforms: SkyDomeUniforms;
 }
 
 // ===== CACHED 3-BAND ANIME CEL-SHADING GRADIENT =====

@@ -9,9 +9,17 @@ import {
   VOID_WEAVER_SANCTUM_TX,
   VOID_WEAVER_SANCTUM_TY,
 } from '@rpg/shared';
+import type { PbrMaterialSet } from './PbrMaterialFactory.js';
 import { THREE, createSoftGlowTexture } from './ThreeTypes.js';
 import { addToonOutline, makeToonMat } from './ToonMaterials.js';
 import { isVaultWallTile } from './TwilightMaps.js';
+export {
+  buildInstancedCrystals,
+  buildInstancedLanterns,
+  buildInstancedMushrooms,
+  buildInstancedPillars,
+  buildInstancedPipes,
+} from './WorldPropsInstanced.js';
 
 // ===== DETERMINISTIC SMOOTH FBM VALUE NOISE =====
 function hashNoise(ix: number, iy: number): number {
@@ -208,26 +216,31 @@ export function buildZoneGroundTexture(mapId: number): THREE.CanvasTexture {
   return tex;
 }
 
-// ===== CEL-SHADED RO-STYLE COTTAGE & PROP BUILDERS =====
-export function makeHut3D(tx: number, ty: number): THREE.Group {
+// ===== CEL-SHADED / PBR RO-STYLE COTTAGE & PROP BUILDERS =====
+export function makeHut3D(tx: number, ty: number, pbr: PbrMaterialSet | null = null, compactOutlines = false): THREE.Group {
   const g = new THREE.Group();
   g.position.set(tx, 0, ty);
   const azureRoof = ((tx + ty) % 4) === 0;
-  const wallMat = makeToonMat(0xf5ecd9);
-  const beamMat = makeToonMat(0x5c3e2a);
-  const roofMat = makeToonMat(azureRoof ? 0x3e66b8 : 0xc85842);
-  const stoneMat = makeToonMat(0x9ea7b8);
+  const wallMat: THREE.Material = pbr ? pbr.plaster : makeToonMat(0xf5ecd9);
+  const beamMat: THREE.Material = pbr ? pbr.timberDark : makeToonMat(0x5c3e2a);
+  const roofMat: THREE.Material = pbr
+    ? (azureRoof ? pbr.roofSlate : pbr.roofTerracotta)
+    : makeToonMat(azureRoof ? 0x3e66b8 : 0xc85842);
+  const stoneMat: THREE.Material = pbr ? pbr.stone : makeToonMat(0x9ea7b8);
   const outlineHex = 0x2f2320;
+  const addOutline = (m: THREE.Mesh, th: number): void => {
+    if (!compactOutlines && !pbr) addToonOutline(m, th, outlineHex);
+  };
 
   // Stone foundation
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.34, 2.38), stoneMat);
   base.position.y = 0.17; base.castShadow = true; base.receiveShadow = true;
-  addToonOutline(base, 1.03, outlineHex);
+  addOutline(base, 1.03);
 
   // Cream plaster body + cedar timber corner posts
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.72, 2.18), wallMat);
   body.position.y = 1.18; body.castShadow = true; body.receiveShadow = true;
-  addToonOutline(body, 1.035, outlineHex);
+  addOutline(body, 1.035);
 
   const postGeo = new THREE.BoxGeometry(0.16, 1.76, 0.16);
   for (const sx of [-1.22, 1.22]) {
@@ -240,11 +253,11 @@ export function makeHut3D(tx: number, ty: number): THREE.Group {
 
   // Pitched gabled roof with generous overhangs
   const roofL = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.18, 1.85), roofMat);
-  roofL.position.set(0, 2.48, -0.68); roofL.rotation.x = 0.62; roofL.castShadow = true;
-  addToonOutline(roofL, 1.035, outlineHex);
+  roofL.position.set(0, 2.48, -0.68); roofL.rotation.x = 0.62; roofL.castShadow = true; roofL.receiveShadow = true;
+  addOutline(roofL, 1.035);
   const roofR = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.18, 1.85), roofMat);
-  roofR.position.set(0, 2.48, 0.68); roofR.rotation.x = -0.62; roofR.castShadow = true;
-  addToonOutline(roofR, 1.035, outlineHex);
+  roofR.position.set(0, 2.48, 0.68); roofR.rotation.x = -0.62; roofR.castShadow = true; roofR.receiveShadow = true;
+  addOutline(roofR, 1.035);
   const gable = new THREE.Mesh(new THREE.ConeGeometry(1.56, 1.12, 4), wallMat);
   gable.scale.set(1.12, 1.0, 0.92); gable.position.y = 2.42; gable.rotation.y = Math.PI / 4;
   const ridge = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.16, 0.22), beamMat);
@@ -253,15 +266,17 @@ export function makeHut3D(tx: number, ty: number): THREE.Group {
   // Stone chimney
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.1, 0.46), stoneMat);
   chimney.position.set(-0.85, 2.86, -0.45); chimney.castShadow = true;
-  addToonOutline(chimney, 1.05, outlineHex);
+  addOutline(chimney, 1.05);
 
   // Arched wooden door & glowing paned window + flower box
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.08, 0.12), beamMat);
   door.position.set(-0.52, 0.86, 1.11);
-  addToonOutline(door, 1.04, outlineHex);
+  addOutline(door, 1.04);
   const win = new THREE.Mesh(
     new THREE.BoxGeometry(0.64, 0.58, 0.12),
-    makeToonMat(0xffe9aa, { emissive: 0xffb34d, emissiveIntensity: 0.95 }),
+    pbr
+      ? new THREE.MeshStandardMaterial({ color: 0xffe9aa, emissive: 0xffb34d, emissiveIntensity: 1.25, roughness: 0.3 })
+      : makeToonMat(0xffe9aa, { emissive: 0xffb34d, emissiveIntensity: 0.95 }),
   );
   win.position.set(0.55, 1.24, 1.11);
   const fBox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.26), beamMat);

@@ -102,7 +102,7 @@ export class IsometricScene {
     this.pipeline = new RenderPipeline3D(this.renderer);
     this.threeScene = new THREE.Scene();
     this.proj = new IsoProjection();
-    this.terrain = new WorldTerrain3D(this.threeScene);
+    this.terrain = new WorldTerrain3D(this.threeScene, this.renderer, this.graphics.getState());
     this.entities3D = new WorldEntities3D(this.threeScene);
     this.entities3D.setHeroMode(this.graphics.heroMode);
     this.particles = new ParticleSystem3D(this.threeScene);
@@ -110,6 +110,7 @@ export class IsometricScene {
     this.wakeOverlay = new WakeChannelingOverlay();
 
     this.graphics.subscribe((state) => {
+      this.terrain.applyGraphicsState(state);
       this.entities3D.setHeroMode(state.heroMode);
       this.resize();
     });
