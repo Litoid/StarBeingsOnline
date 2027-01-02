@@ -239,7 +239,15 @@ async function bootstrap(): Promise<void> {
     onTestGhostIdle: () => { if (ghostController?.triggerGhostIdleNow()) hud?.appendLog('Requesting Ghost-Idle park...'); },
     onToggleMute: () => { const muted = sound.toggleMute(); hud?.setMuted(muted); return muted; },
     onRequestRespawn: () => { recordActivity(); transport?.sendRespawn(); },
+    graphics: {
+      getGraphicsState: () => scene.graphics.getState(),
+      onSetGraphicsLevel: (lvl) => scene.graphics.setLevel(lvl),
+      onSetGraphicsMood: (m) => scene.graphics.setMood(m),
+      onSetGraphicsFast: (f) => scene.graphics.setFastMode(f),
+      onSetHeroMode: (h) => scene.graphics.setHeroMode(h),
+    },
   });
+  scene.graphics.subscribe((state) => hud?.syncGraphics(state));
   hud.setArtProvider(buildArtProvider(assets));
   hud.setItemIcons(buildAllItemIcons(assets));
   hud.setMuted(sound.isMuted());

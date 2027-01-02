@@ -15,6 +15,8 @@ import {
 } from './HudTopLeft.js';
 import { buildLogWindow, type LogRefs } from './HudWindows.js';
 import { InventoryWindow } from './InventoryWindow.js';
+import type { GraphicsState } from '../render/GraphicsConfig.js';
+import type { GraphicsUiCallbacks } from './SettingsGraphicsPanel.js';
 import { SocialAndModals } from './SocialAndModals.js';
 import { SpellbookWindow } from './SpellbookWindow.js';
 import { StatsWindow } from './StatsWindow.js';
@@ -43,6 +45,7 @@ export interface HudCallbacks {
   onSendChatEmote?: (emoteId: number, text: string) => void;
   onSetVolume?: (vol: number) => void;
   onShowcaseChange?: (active: boolean) => void;
+  graphics?: GraphicsUiCallbacks;
 }
 
 export class HudController {
@@ -151,6 +154,7 @@ export class HudController {
         return res;
       },
       onTestGhostIdle: () => this.callbacks.onTestGhostIdle(),
+      graphics: this.callbacks.graphics,
     });
     this.log = buildLogWindow();
     const monRow = this.log.root.querySelector('.ro-monitor-row');
@@ -262,6 +266,7 @@ export class HudController {
     this.muted = muted;
     this.social?.setMuted(muted);
   }
+  syncGraphics(state: Readonly<GraphicsState>): void { this.social?.syncGraphics(state); }
   setSessionState(state: SessionStateCode): void { this.topLeft?.setSessionState(state); }
 
   private closeOtherCenterModals(except: HTMLElement | undefined): void {

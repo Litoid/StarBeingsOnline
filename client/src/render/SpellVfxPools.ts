@@ -1,6 +1,18 @@
 // made by alienGraphs | client/src/render/SpellVfxPools.ts
 import { TELEGRAPH_COLOR, TELEGRAPH_SHAPE } from '@rpg/shared';
 import { THREE } from './ThreeTypes.js';
+import { createHexRuneTexture } from './ToonMaterials.js';
+
+export interface SpellIndicatorSet {
+  hoverDiamond: THREE.Mesh;
+  moveRipple: THREE.Mesh;
+  aimRuneGroup: THREE.Group;
+  aimHexFloor: THREE.Mesh;
+  aimOuterRing: THREE.Mesh;
+  castRune: THREE.Group;
+  castRibbonA: THREE.Mesh;
+  castRibbonB: THREE.Mesh;
+}
 
 export interface DamagePop3D {
   active: boolean; wx: number; wy: number; text: string; color: string;
@@ -225,4 +237,80 @@ export function stepSpellVfxPools(
     if (fill) (fill.material as THREE.MeshBasicMaterial).color.setHex(hex);
     if (ring) (ring.material as THREE.MeshBasicMaterial).color.setHex(hex);
   }
+}
+
+// ===== MAGIC RUNE & TILE INDICATOR BUILDER =====
+export function createSpellIndicators(scene: THREE.Scene): SpellIndicatorSet {
+  const hoverDiamond = new THREE.Mesh(
+    new THREE.RingGeometry(0.46, 0.54, 4),
+    new THREE.MeshBasicMaterial({ color: 0x5eeeff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+  );
+  hoverDiamond.rotation.x = -Math.PI / 2;
+  hoverDiamond.rotation.z = Math.PI / 4;
+  hoverDiamond.position.y = 0.04;
+  hoverDiamond.visible = false;
+
+  const moveRipple = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.44, 24),
+    new THREE.MeshBasicMaterial({ color: 0x62ff94, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+  );
+  moveRipple.rotation.x = -Math.PI / 2;
+  moveRipple.position.y = 0.05;
+  moveRipple.visible = false;
+
+  const aimRuneGroup = new THREE.Group();
+  const aimHexFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 2.2),
+    new THREE.MeshBasicMaterial({
+      map: createHexRuneTexture(), color: 0x5ef0ff, side: THREE.DoubleSide,
+      transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  aimHexFloor.rotation.x = -Math.PI / 2;
+  const aimOuterRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.92, 1.04, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff0a8, transparent: true, opacity: 0.72,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }),
+  );
+  aimOuterRing.rotation.x = -Math.PI / 2;
+  aimOuterRing.position.y = 0.01;
+  aimRuneGroup.add(aimHexFloor, aimOuterRing);
+  aimRuneGroup.position.y = 0.06;
+  aimRuneGroup.visible = false;
+
+  const castRune = new THREE.Group();
+  const hexFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.35, 2.35),
+    new THREE.MeshBasicMaterial({
+      map: createHexRuneTexture(), color: 0xffd268, side: THREE.DoubleSide,
+      transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  hexFloor.rotation.x = -Math.PI / 2;
+  const castRibbonA = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.06, 8, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffb84d, transparent: true, opacity: 0.78,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  castRibbonA.position.y = 0.55;
+  castRibbonA.rotation.x = 1.15;
+  const castRibbonB = new THREE.Mesh(
+    new THREE.TorusGeometry(0.76, 0.048, 8, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0x7ef2ff, transparent: true, opacity: 0.72,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  castRibbonB.position.y = 0.95;
+  castRibbonB.rotation.set(1.25, 0.6, 0);
+  castRune.add(hexFloor, castRibbonA, castRibbonB);
+  castRune.position.y = 0.065;
+  castRune.visible = false;
+
+  scene.add(hoverDiamond, moveRipple, aimRuneGroup, castRune);
+  return { hoverDiamond, moveRipple, aimRuneGroup, aimHexFloor, aimOuterRing, castRune, castRibbonA, castRibbonB };
 }

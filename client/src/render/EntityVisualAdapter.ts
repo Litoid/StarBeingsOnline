@@ -6,10 +6,10 @@ import { paintNoviceDirFrame } from './ProceduralCharacters.js';
 import { resolveEightDirSpriteIndex, type BaseDir5 } from './SpriteDirections.js';
 import { THREE } from './ThreeTypes.js';
 
-export type VisualRenderMode = 'pixel' | 'glb';
+export type VisualRenderMode = '3d' | 'pixel' | 'glb';
 
-// Active global mode: 'pixel' until Transmutor v3.0 .glb exports are dropped in.
-export const ACTIVE_VISUAL_MODE: VisualRenderMode = 'pixel';
+// Active default mode: sculpted 3D anime rig ('3d'), toggleable live to 'pixel' in Settings.
+export const ACTIVE_VISUAL_MODE: VisualRenderMode = '3d';
 
 export const TRANSMUTOR_SOCKET_NAMES = [
   'Socket_Hair',
