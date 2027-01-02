@@ -27,9 +27,16 @@ export function seedQaLoopbackWorld(
   scene: IsometricScene,
   hud: HudController,
 ): void {
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const rawMap = params?.get('map');
+  const parsedMap = rawMap !== null ? Number(rawMap) : MAP_ID.NEBULA_OUTPOST;
+  const mapId = parsedMap === MAP_ID.STARHAVEN_BASE || parsedMap === MAP_ID.VOID_VAULT ? parsedMap : MAP_ID.NEBULA_OUTPOST;
+  const spawnX = mapId === MAP_ID.NEBULA_OUTPOST ? 60 : 64;
+  const spawnY = mapId === MAP_ID.NEBULA_OUTPOST ? 96 : 64;
+
   const selfId = 1001;
-  store.applyWelcome(selfId, 120, 60, 96, 185, 228, 92, 112, 0);
-  store.currentMapId = MAP_ID.NEBULA_OUTPOST;
+  store.applyWelcome(selfId, 120, spawnX, spawnY, 185, 228, 92, 112, 0);
+  store.currentMapId = mapId;
   store.selfLevel = 2;
   store.selfExp = 48;
   store.selfNextExp = 120;
@@ -46,8 +53,8 @@ export function seedQaLoopbackWorld(
     {
       entityId: selfId,
       kind: ENTITY_KIND.PLAYER,
-      tx: 60,
-      ty: 96,
+      tx: spawnX,
+      ty: spawnY,
       hpOrQty: 185,
       maxHpOrLockTicks: 228,
       archetypeOrItemId: 0,

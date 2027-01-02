@@ -1,7 +1,8 @@
 // made by alienGraphs | client/src/render/WorldEntities3D.ts
 import { ENTITY_ANIM_STATE, ENTITY_FLAG_BITS, ENTITY_KIND, ITEM_ID } from '@rpg/shared';
 import type { ClientEntity } from '../net/WorldStateStore.js';
-import { ACTIVE_VISUAL_MODE, PixelHeroSprite3D } from './EntityVisualAdapter.js';
+import { PixelHeroSprite3D } from './EntityVisualAdapter.js';
+import type { HeroVisualMode } from './GraphicsConfig.js';
 import { HeroRig3D } from './HeroRig3D.js';
 import type { IsoProjection } from './IsoProjection.js';
 import { MonsterRig3D } from './MonsterRig3D.js';
@@ -23,17 +24,28 @@ function dropRarityHex(itemId: number): number {
   return 0xffe48a;
 }
 
-// ===== 3D ENTITY POOL MANAGER (PIXEL PLACEHOLDERS OR TRANSMUTOR GLB/3D RIGS) =====
+// ===== 3D ENTITY POOL MANAGER (3D ANIME RIG DEFAULT, LIVE PIXEL TOGGLE) =====
 export class WorldEntities3D {
   private readonly group = new THREE.Group();
   private readonly heroes3d = new Map<number, HeroRig3D>();
   private readonly heroesPixel = new Map<number, PixelHeroSprite3D>();
   private readonly mobs = new Map<number, MonsterRig3D>();
+  private readonly mobPulse = new Map<number, { age: number; strength: number }>();
   private readonly chests = new Map<number, ChestEntry>();
   private readonly drops = new Map<number, DropEntry>();
   private readonly portals = new Map<number, PortalEntry>();
   private readonly prevPos = new Map<number, { x: number; y: number }>();
   private readonly seenIds = new Set<number>();
+  private heroMode: HeroVisualMode = '3d';
+  private groundingEnhanced = false;
+
+  setGraphicsLevel(level: number): void {
+    const next = level >= 5;
+    if (this.groundingEnhanced === next) return;
+    this.groundingEnhanced = next;
+    for (const h of this.heroes3d.values()) h.setContactGrounding(next);
+    for (const m of this.mobs.values()) m.setContactGrounding(next);
+  }
 
   private readonly targetGroup: THREE.Group;
   private readonly targetHexMesh: THREE.Mesh;
@@ -236,6 +248,28 @@ export class WorldEntities3D {
     }
   }
 
+  setHeroMode(mode: HeroVisualMode): void {
+    if (this.heroMode === mode) return;
+    this.heroMode = mode;
+    if (mode === '3d') {
+      for (const h of this.heroesPixel.values()) { this.group.remove(h.root); h.dispose(); }
+      this.heroesPixel.clear();
+    } else {
+      for (const h of this.heroes3d.values()) this.group.remove(h.root);
+      this.heroes3d.clear();
+    }
+  }
+
+  triggerImpactPulse(wx: number, wy: number, strength = 0.2): void {
+    let bestId = 0;
+    let bestDist = 2.2;
+    for (const [id, rig] of this.mobs) {
+      const d = Math.hypot(rig.root.position.x - wx, rig.root.position.z - wy);
+      if (d < bestDist) { bestDist = d; bestId = id; }
+    }
+    if (bestId > 0) this.mobPulse.set(bestId, { age: 0, strength });
+  }
+
   private updateHero(
     ent: ClientEntity, store: RenderStoreView, proj: IsoProjection, isSelf: boolean,
     isDead: boolean, speed: number, frameDx: number, frameDy: number,
@@ -260,7 +294,7 @@ export class WorldEntities3D {
     const hurt = !isDead && (ent.animState === ENTITY_ANIM_STATE.HIT || ent.hitFlashUntilMs > realNowMs);
     const jumpZ = isSelf && !isDead ? store.getSelfJumpZ(realNowMs) : 0;
 
-    if (ACTIVE_VISUAL_MODE === 'pixel') {
+    if (this.heroMode === 'pixel') {
       let spr = this.heroesPixel.get(ent.entityId);
       if (!spr) { spr = new PixelHeroSprite3D(isSelf); this.heroesPixel.set(ent.entityId, spr); this.group.add(spr.root); }
       const screenDir8 = proj.worldDirToScreenDir8(dir8);
@@ -272,7 +306,12 @@ export class WorldEntities3D {
     }
 
     let rig = this.heroes3d.get(ent.entityId);
-    if (!rig) { rig = new HeroRig3D(isSelf); this.heroes3d.set(ent.entityId, rig); this.group.add(rig.root); }
+    if (!rig) {
+      rig = new HeroRig3D(isSelf);
+      rig.setContactGrounding(this.groundingEnhanced);
+      this.heroes3d.set(ent.entityId, rig);
+      this.group.add(rig.root);
+    }
     const targetYawRad = isSelf && proj.isShowcaseActive() && moveSpeed < 0.1
       ? proj.yawRad + 0.18
       : proj.dir8ToYawRad(dir8);
@@ -294,6 +333,7 @@ export class WorldEntities3D {
     let rig = this.mobs.get(ent.entityId);
     if (!rig) {
       rig = new MonsterRig3D(ent.archetypeOrItemId, ent.kind === ENTITY_KIND.NPC, ent.entityId);
+      rig.setContactGrounding(this.groundingEnhanced);
       this.mobs.set(ent.entityId, rig);
       this.group.add(rig.root);
     }
@@ -309,6 +349,18 @@ export class WorldEntities3D {
       },
       dtSec, nowSec,
     );
+    const pulse = this.mobPulse.get(ent.entityId);
+    if (pulse) {
+      pulse.age += dtSec;
+      const dur = 0.16;
+      if (pulse.age >= dur) {
+        rig.root.scale.set(1, 1, 1);
+        this.mobPulse.delete(ent.entityId);
+      } else {
+        const s = Math.sin((pulse.age / dur) * Math.PI) * pulse.strength;
+        rig.root.scale.set(1 + s, Math.max(0.75, 1 - s * 0.6), 1 + s);
+      }
+    }
   }
 
   private pruneMap<T>(map: Map<number, T>, getObj: (v: T) => THREE.Object3D, onDispose?: (v: T) => void): void {

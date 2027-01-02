@@ -2,7 +2,9 @@
 import { getSpellById } from '@rpg/shared';
 import type { ParticleSystem3D } from './ParticleSystem3D.js';
 import type { RenderStoreView } from './RenderStoreView.js';
+import { SpellGroundDecals } from './SpellGroundDecals.js';
 import {
+  createSpellIndicators,
   createSpellVfxPools,
   elemColorHex,
   stepSpellVfxPools,
@@ -18,7 +20,6 @@ import {
   type SpellVfxPoolSet,
 } from './SpellVfxPools.js';
 import { THREE } from './ThreeTypes.js';
-import { createHexRuneTexture } from './ToonMaterials.js';
 
 export type { ActiveCast3D, CastBanner3D, DamagePop3D };
 
@@ -31,6 +32,7 @@ export class SpellVfx3D {
   readonly casts: ActiveCast3D[] = [];
 
   private readonly particles: ParticleSystem3D;
+  private readonly decals: SpellGroundDecals;
   private readonly hoverDiamond: THREE.Mesh;
   private readonly moveRipple: THREE.Mesh;
   private readonly aimRuneGroup: THREE.Group;
@@ -51,107 +53,26 @@ export class SpellVfx3D {
 
   constructor(scene: THREE.Scene, particles: ParticleSystem3D) {
     this.particles = particles;
-    for (let i = 0; i < 48; i++) this.pops.push({ active: false, wx: 0, wy: 0, text: '', color: '#fff', isCrit: false, ageSec: 0, durSec: 0.9, arcOffset: 0 });
+    this.decals = new SpellGroundDecals(scene, 16);
+    for (let i = 0; i < 48; i++) {
+      this.pops.push({
+        active: false, wx: 0, wy: 0, text: '', color: '#fff',
+        isCrit: false, isHeal: false, ageSec: 0, durSec: 0.9,
+        arcOffset: 0, dirX: 0, dirY: 0, hitStopHoldSec: 0,
+      });
+    }
     for (let i = 0; i < 16; i++) this.banners.push({ active: false, wx: 0, wy: 0, label: '', color: '#fff', ageSec: 0, durSec: 0.95 });
     for (let i = 0; i < 20; i++) this.casts.push({ active: false, entityId: 0, skillId: 1, ageSec: 0, durSec: 0.5 });
 
-    this.hoverDiamond = new THREE.Mesh(
-      new THREE.RingGeometry(0.46, 0.54, 4),
-      new THREE.MeshBasicMaterial({ color: 0x5eeeff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
-    );
-    this.hoverDiamond.rotation.x = -Math.PI / 2;
-    this.hoverDiamond.rotation.z = Math.PI / 4;
-    this.hoverDiamond.position.y = 0.04;
-    this.hoverDiamond.visible = false;
-
-    this.moveRipple = new THREE.Mesh(
-      new THREE.RingGeometry(0.32, 0.44, 24),
-      new THREE.MeshBasicMaterial({ color: 0x62ff94, transparent: true, opacity: 0, side: THREE.DoubleSide }),
-    );
-    this.moveRipple.rotation.x = -Math.PI / 2;
-    this.moveRipple.position.y = 0.05;
-    this.moveRipple.visible = false;
-
-    // Magic rune circle variation for spell area selection (matches cast circle)
-    this.aimRuneGroup = new THREE.Group();
-    this.aimHexFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.2, 2.2),
-      new THREE.MeshBasicMaterial({
-        map: createHexRuneTexture(),
-        color: 0x5ef0ff,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.88,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.aimHexFloor.rotation.x = -Math.PI / 2;
-
-    this.aimOuterRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.92, 1.04, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff0a8,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.aimOuterRing.rotation.x = -Math.PI / 2;
-    this.aimOuterRing.position.y = 0.01;
-    this.aimRuneGroup.add(this.aimHexFloor, this.aimOuterRing);
-    this.aimRuneGroup.position.y = 0.06;
-    this.aimRuneGroup.visible = false;
-
-    // RO M-style swirling golden/elemental casting vortex + floor hex sigil
-    this.castRune = new THREE.Group();
-    const hexFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.35, 2.35),
-      new THREE.MeshBasicMaterial({
-        map: createHexRuneTexture(),
-        color: 0xffd268,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    hexFloor.rotation.x = -Math.PI / 2;
-
-    this.castRibbonA = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.06, 8, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xffb84d,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.castRibbonA.position.y = 0.55;
-    this.castRibbonA.rotation.x = 1.15;
-
-    this.castRibbonB = new THREE.Mesh(
-      new THREE.TorusGeometry(0.76, 0.048, 8, 28),
-      new THREE.MeshBasicMaterial({
-        color: 0x7ef2ff,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.castRibbonB.position.y = 0.95;
-    this.castRibbonB.rotation.set(1.25, 0.6, 0);
-
-    this.castRune.add(hexFloor, this.castRibbonA, this.castRibbonB);
-    this.castRune.position.y = 0.065;
-    this.castRune.visible = false;
-
-    scene.add(this.hoverDiamond, this.moveRipple, this.aimRuneGroup, this.castRune);
+    const ind = createSpellIndicators(scene);
+    this.hoverDiamond = ind.hoverDiamond;
+    this.moveRipple = ind.moveRipple;
+    this.aimRuneGroup = ind.aimRuneGroup;
+    this.aimHexFloor = ind.aimHexFloor;
+    this.aimOuterRing = ind.aimOuterRing;
+    this.castRune = ind.castRune;
+    this.castRibbonA = ind.castRibbonA;
+    this.castRibbonB = ind.castRibbonB;
 
     const pools = createSpellVfxPools(scene);
     this.pools = pools;
@@ -223,39 +144,52 @@ export class SpellVfx3D {
     skillId: number, hpDelta: number, isCrit: boolean, isHeal: boolean, targetDied: boolean, _nowMs?: number,
   ): void {
     const hex = elemColorHex(skillId);
-    if (Math.hypot(dstX - srcX, dstY - srcY) > 1.8 && !isHeal && !(skillId >= 7 && skillId <= 9)) {
+    const dx = dstX - srcX;
+    const dy = dstY - srcY;
+    const dist = Math.hypot(dx, dy);
+    const dirX = dist > 0.05 ? dx / dist : 0;
+    const dirY = dist > 0.05 ? dy / dist : 0;
+
+    if (dist > 1.8 && !isHeal && !(skillId >= 7 && skillId <= 9)) {
       this.spawnProjectile(srcX, srcY, dstX, dstY, `#${hex.toString(16).padStart(6, '0')}`);
     }
     if (isHeal || skillId === 2) {
       this.particles.emitHealAura(dstX, dstY);
       this.spawnRing(dstX, dstY, 0x4ef59c, 2.2, 0.55);
       this.spawnLight(dstX, dstY, 0x4ef59c, 4.5, 0.4);
+      this.decals.spawn(dstX, dstY, 'heal', 2.4, 3.6);
     } else if (skillId === 1 || skillId === 3 || skillId === 4) {
       this.particles.emitFireBurst(dstX, dstY, skillId === 3);
       this.spawnRing(dstX, dstY, 0xff7b29, skillId === 3 ? 3.8 : 2.6, 0.85);
       this.spawnImpactDome(dstX, dstY, 0xff9a3c, skillId === 3 ? 3.6 : 2.5, 0.72);
       this.spawnLight(dstX, dstY, 0xff7b29, skillId === 3 ? 7 : 5.5, 0.65);
+      this.decals.spawn(dstX, dstY, 'scorch', skillId === 3 ? 3.4 : 2.3, 4.6);
     } else if (skillId === 5 || skillId === 6) {
       this.particles.emitFrostBurst(dstX, dstY);
       this.spawnIceEruption(dstX, dstY);
       this.spawnImpactDome(dstX, dstY, 0x58e2ff, 2.2, 0.65);
       this.spawnLight(dstX, dstY, 0x58e2ff, 4.8, 0.58);
+      this.decals.spawn(dstX, dstY, 'frost', 2.7, 4.8);
     } else if (skillId >= 7 && skillId <= 9) {
       this.particles.emitLightningSparks(dstX, dstY);
       this.spawnBolt(srcX, srcY, dstX, dstY);
       this.spawnBolt(srcX, srcY, dstX, dstY);
       this.spawnImpactDome(dstX, dstY, 0xfff08a, 1.9, 0.55);
       this.spawnLight(dstX, dstY, 0xffe459, 6.8, 0.48);
+      this.decals.spawn(dstX, dstY, 'lightning', 2.3, 3.8);
     } else if (skillId >= 10 && skillId <= 12) {
       this.particles.emitVoidVortex(dstX, dstY);
       this.spawnRing(dstX, dstY, 0xbe6bff, 3.6, 0.95);
       this.spawnImpactDome(dstX, dstY, 0xa85eff, 3.1, 0.75);
       this.spawnLight(dstX, dstY, 0xa84aff, 6.4, 0.72);
+      this.decals.spawn(dstX, dstY, 'void', 3.1, 4.8);
     } else {
       this.particles.emitHitSparks(dstX, dstY, isCrit);
     }
     if (!isHeal && hpDelta !== 0) this.particles.emitHitSparks(dstX, dstY, isCrit);
-    if (hpDelta !== 0) this.spawnDamagePop(dstX, dstY, isHeal ? Math.abs(hpDelta) : hpDelta, 0, isCrit);
+    if (hpDelta !== 0) {
+      this.spawnDamagePop(dstX, dstY, isHeal ? Math.abs(hpDelta) : hpDelta, 0, isCrit, dirX, dirY);
+    }
     if (targetDied) this.particles.emitDeathBurst(dstX, dstY);
   }
 
@@ -268,13 +202,16 @@ export class SpellVfx3D {
     const slot = this.pops[this.popCursor % this.pops.length]!;
     this.popCursor += 1;
     slot.active = true; slot.wx = wx; slot.wy = wy; slot.text = text; slot.color = color;
-    slot.isCrit = false; slot.ageSec = 0; slot.durSec = 0.85; slot.arcOffset = ((this.popCursor % 5) - 2) * 8;
+    slot.isCrit = false; slot.isHeal = false; slot.ageSec = 0; slot.durSec = 0.85;
+    slot.arcOffset = ((this.popCursor % 5) - 2) * 8; slot.dirX = 0; slot.dirY = 0; slot.hitStopHoldSec = 0;
   }
 
   spawnMissedPop(wx: number, wy: number, _nowMs?: number): void { this.spawnTextPop(wx, wy, 'Miss', '#c8d2e8'); }
   spawnLuckyPop(wx: number, wy: number, _nowMs?: number): void { this.spawnTextPop(wx, wy, 'LUK!', '#7dffb2'); }
 
-  spawnDamagePop(wx: number, wy: number, hpDelta: number, _nowMs = 0, isCrit = false): void {
+  spawnDamagePop(
+    wx: number, wy: number, hpDelta: number, _nowMs = 0, isCrit = false, dirX = 0, dirY = 0,
+  ): void {
     const slot = this.pops[this.popCursor % this.pops.length]!;
     this.popCursor += 1;
     const isHeal = hpDelta > 0;
@@ -282,8 +219,13 @@ export class SpellVfx3D {
     slot.text = isHeal ? `+${hpDelta}` : `${Math.abs(hpDelta)}`;
     slot.color = isHeal ? '#5eff8a' : isCrit ? '#ffea66' : '#ffdf5e';
     slot.isCrit = isCrit && !isHeal;
-    slot.ageSec = 0; slot.durSec = isCrit ? 1.05 : 0.85;
-    slot.arcOffset = ((this.popCursor % 5) - 2) * 9;
+    slot.isHeal = isHeal;
+    slot.ageSec = 0; slot.durSec = isCrit ? 1.08 : isHeal ? 0.96 : 0.88;
+    const jitter = ((this.popCursor % 5) - 2) * 7;
+    slot.dirX = isHeal ? 0 : dirX;
+    slot.dirY = isHeal ? 0 : dirY;
+    slot.arcOffset = isHeal ? jitter * 0.4 : jitter + (dirX - dirY) * 18;
+    slot.hitStopHoldSec = slot.isCrit ? 0.045 : 0.02;
   }
 
   spawnSkillBanner(wx: number, wy: number, skillId: number, _nowMs?: number): void {
@@ -414,6 +356,7 @@ export class SpellVfx3D {
       const b = this.banners[i]!;
       if (b.active) { b.ageSec += dtSec; if (b.ageSec >= b.durSec) b.active = false; }
     }
+    this.decals.update(dtSec);
     stepSpellVfxPools(
       this.pools,
       dtSec,
