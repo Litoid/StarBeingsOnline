@@ -12,6 +12,7 @@ import type { PbrMaterialSet } from './PbrMaterialFactory.js';
 import { THREE } from './ThreeTypes.js';
 import { addToonOutline, makeToonMat } from './ToonMaterials.js';
 import { isVaultWallTile } from './TwilightMaps.js';
+import { createAnimatedWaterMaterial, type AnimatedWaterHandle } from './WorldWater3D.js';
 
 export interface PropPos {
   tx: number;
@@ -22,6 +23,7 @@ export interface FountainRefs {
   crystal: THREE.Mesh;
   halo: THREE.Mesh;
   ripple: THREE.Mesh;
+  waterHandles: AnimatedWaterHandle[];
 }
 
 // ===== ZONE PROP COORDINATE TABLES =====
@@ -88,11 +90,16 @@ export function addPlazaBorder(group: THREE.Group, pbr: PbrMaterialSet | null): 
 }
 
 // ===== STARHAVEN STARLIGHT FOUNTAIN =====
-export function addStarlightFountain(group: THREE.Group, pbr: PbrMaterialSet | null): FountainRefs {
+export function addStarlightFountain(
+  group: THREE.Group,
+  pbr: PbrMaterialSet | null,
+  useShaderWater = false,
+): FountainRefs {
   const f = new THREE.Group();
   f.position.set(TOWN_SPAWN_TX, 0, TOWN_SPAWN_TY - 6);
   const marbleMat: THREE.Material = pbr ? pbr.marble : makeToonMat(0xf0eadb);
   const goldMat: THREE.Material = pbr ? pbr.gold : makeToonMat(0xf5c84c, { emissive: 0xa67c18, emissiveIntensity: 0.25 });
+  const waterHandles: AnimatedWaterHandle[] = [];
 
   const basinPts = [
     new THREE.Vector2(0.0, 0.0), new THREE.Vector2(2.25, 0.0), new THREE.Vector2(2.12, 0.28),
@@ -103,15 +110,41 @@ export function addStarlightFountain(group: THREE.Group, pbr: PbrMaterialSet | n
   basin.castShadow = true; basin.receiveShadow = true;
   if (!pbr) addToonOutline(basin, 1.028, 0x3b352c);
 
-  const water = new THREE.Mesh(
-    new THREE.CircleGeometry(1.85, 28),
-    makeToonMat(0x4dd6f0, { emissive: 0x26b4d6, emissiveIntensity: 0.45, transparent: true, opacity: 0.9 }),
-  );
+  let lowerWaterMat: THREE.Material;
+  let upperWaterMat: THREE.Material;
+  if (useShaderWater) {
+    const lowerH = createAnimatedWaterMaterial({
+      deepHex: 0x166d99,
+      shallowHex: 0x52e8ff,
+      foamHex: 0xeaffff,
+      causticStrength: 1.0,
+      rippleSpeed: 1.08,
+      coreGlow: 0.58,
+      opacity: 0.94,
+    });
+    const upperH = createAnimatedWaterMaterial({
+      deepHex: 0x2288b8,
+      shallowHex: 0x7ef6ff,
+      foamHex: 0xf4ffff,
+      causticStrength: 1.15,
+      rippleSpeed: 1.32,
+      coreGlow: 0.72,
+      opacity: 0.95,
+    });
+    waterHandles.push(lowerH, upperH);
+    lowerWaterMat = lowerH.material;
+    upperWaterMat = upperH.material;
+  } else {
+    lowerWaterMat = makeToonMat(0x4dd6f0, { emissive: 0x26b4d6, emissiveIntensity: 0.45, transparent: true, opacity: 0.9 });
+    upperWaterMat = makeToonMat(0x62e8ff, { emissive: 0x38c8e8, emissiveIntensity: 0.5 });
+  }
+
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1.85, 32), lowerWaterMat);
   water.rotation.x = -Math.PI / 2; water.position.y = 0.56;
 
   const ripple = new THREE.Mesh(
     new THREE.RingGeometry(0.86, 0.98, 28),
-    new THREE.MeshBasicMaterial({ color: 0xe6fcff, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0xe6fcff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
   );
   ripple.rotation.x = -Math.PI / 2; ripple.position.y = 0.58;
 
@@ -124,16 +157,31 @@ export function addStarlightFountain(group: THREE.Group, pbr: PbrMaterialSet | n
   ped.castShadow = true;
   if (!pbr) addToonOutline(ped, 1.035, 0x3b352c);
 
-  const upperWater = new THREE.Mesh(
-    new THREE.CircleGeometry(0.82, 20),
-    makeToonMat(0x62e8ff, { emissive: 0x38c8e8, emissiveIntensity: 0.5 }),
-  );
+  const upperWater = new THREE.Mesh(new THREE.CircleGeometry(0.82, 24), upperWaterMat);
   upperWater.rotation.x = -Math.PI / 2; upperWater.position.y = 1.46;
 
-  const crystal = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.46, 0),
-    pbr ? pbr.nebulaCrystal : makeToonMat(0xa6f9ff, { emissive: 0x38dcff, emissiveIntensity: 0.95 }),
-  );
+  // LEVEL >= 4: 4 delicate falling water streams from upper tier into lower basin
+  if (useShaderWater) {
+    const streamMat = new THREE.MeshBasicMaterial({
+      color: 0xbaf8ff, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const streamGeo = new THREE.CylinderGeometry(0.032, 0.055, 0.9, 6, 1, true);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const stream = new THREE.Mesh(streamGeo, streamMat);
+      stream.position.set(Math.cos(a) * 0.82, 1.01, Math.sin(a) * 0.82);
+      stream.rotation.z = -Math.cos(a) * 0.14;
+      stream.rotation.x = Math.sin(a) * 0.14;
+      f.add(stream);
+    }
+  }
+
+  const crystalMat: THREE.Material = useShaderWater
+    ? new THREE.MeshStandardMaterial({
+        color: 0xb8fcff, emissive: 0x3ee8ff, emissiveIntensity: 1.45, roughness: 0.14, metalness: 0.18,
+      })
+    : pbr ? pbr.nebulaCrystal : makeToonMat(0xa6f9ff, { emissive: 0x38dcff, emissiveIntensity: 0.95 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crystalMat);
   crystal.scale.set(0.75, 1.25, 0.75);
   crystal.position.y = 2.65;
   if (!pbr) addToonOutline(crystal, 1.05, 0x1d5878);
@@ -144,7 +192,7 @@ export function addStarlightFountain(group: THREE.Group, pbr: PbrMaterialSet | n
 
   f.add(basin, water, ripple, ped, upperWater, crystal, halo);
   group.add(f);
-  return { crystal, halo, ripple };
+  return { crystal, halo, ripple, waterHandles };
 }
 
 // ===== VOID VAULT OBSIDIAN WALLS & SANCTUM RINGS =====
@@ -173,7 +221,28 @@ export function addVaultWalls(group: THREE.Group, pbr: PbrMaterialSet | null): v
   group.add(mesh);
 }
 
-export function addSanctumRings(group: THREE.Group, targetList: THREE.Mesh[]): void {
+export function addSanctumRings(
+  group: THREE.Group,
+  targetList: THREE.Mesh[],
+  useShaderWater = false,
+  waterHandles?: AnimatedWaterHandle[],
+): void {
+  if (useShaderWater && waterHandles) {
+    const mirrorH = createAnimatedWaterMaterial({
+      deepHex: 0x1b0f38,
+      shallowHex: 0x7b4dff,
+      foamHex: 0xc29eff,
+      causticStrength: 0.9,
+      rippleSpeed: 0.72,
+      coreGlow: 0.55,
+      opacity: 0.72,
+    });
+    waterHandles.push(mirrorH);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(4.45, 36), mirrorH.material);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(VOID_WEAVER_SANCTUM_TX, 0.04, VOID_WEAVER_SANCTUM_TY);
+    group.add(pool);
+  }
   const radii = [4.6, 3.1];
   const colors = [0xc880ff, 0x6ef0ff];
   for (let i = 0; i < 2; i++) {

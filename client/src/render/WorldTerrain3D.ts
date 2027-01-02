@@ -5,46 +5,27 @@ import { buildZoneGroundPbrMaterial, getPbrMaterialSet, type PbrMaterialSet } fr
 import { THREE } from './ThreeTypes.js';
 import { buildSkyDome, type SkyDomeHandle } from './ToonMaterials.js';
 import {
-  applySkyDomeMood,
-  configureKeyShadow,
-  getMoodPreset,
-  heightFogUniform,
-  patchHeightFogMaterial,
-  SkyPmremCache,
-  snapKeyLightToTexels,
+  applySkyDomeMood, configureKeyShadow, getMoodPreset, heightFogUniform,
+  patchHeightFogMaterial, SkyPmremCache, snapKeyLightToTexels,
 } from './WorldAtmosphere3D.js';
 import { buildZoneFoliage, buildZoneFoliageInstanced, makeStylizedTree3D } from './WorldFoliage3D.js';
 import {
-  addPlazaBorder,
-  addSanctumRings,
-  addStarlightFountain,
-  addVaultWalls,
-  GATE_PILLARS,
-  OUTPOST_CRYSTALS,
-  OUTPOST_FOREST,
-  OUTPOST_MUSHROOMS,
-  OUTPOST_PIPES,
-  OUTPOST_RUINS,
-  TOWN_HUTS,
-  TOWN_LANTERNS,
-  TOWN_TREES,
-  VAULT_PILLARS,
-  VAULT_TORCHES,
+  addPlazaBorder, addSanctumRings, addStarlightFountain, addVaultWalls,
+  GATE_PILLARS, OUTPOST_CRYSTALS, OUTPOST_FOREST, OUTPOST_MUSHROOMS,
+  OUTPOST_PIPES, OUTPOST_RUINS, TOWN_HUTS, TOWN_LANTERNS, TOWN_TREES,
+  VAULT_PILLARS, VAULT_TORCHES,
 } from './WorldLandmarks3D.js';
 import {
-  buildInstancedCrystals,
-  buildInstancedLanterns,
-  buildInstancedMushrooms,
-  buildInstancedPillars,
-  buildInstancedPipes,
-  buildZoneGroundTexture,
-  makeCrystal3D,
-  makeHut3D,
-  makeLantern3D,
-  makeMushroom3D,
-  makePillar3D,
-  makePipe3D,
+  buildInstancedCrystals, buildInstancedLanterns, buildInstancedMushrooms,
+  buildInstancedPillars, buildInstancedPipes, buildZoneGroundTexture,
+  makeCrystal3D, makeHut3D, makeLantern3D, makeMushroom3D, makePillar3D, makePipe3D,
 } from './WorldProps3D.js';
+import { AtmosphereShafts3D, buildStaticContactGrounding } from './WorldGroundingAndShafts3D.js';
+import { buildNebulaCrystalBasins, syncWaterMood, updateAnimatedWater, type AnimatedWaterHandle } from './WorldWater3D.js';
+
+function resolveBuildTier(level: number): number {
+  return level >= 4 ? 4 : level >= 2 ? 2 : level >= 1 ? 1 : 0;
+}
 
 // ===== SUNLIT CEL-SHADED / HD-2D PBR 3D WORLD TERRAIN, SKY DOME & ATMOSPHERE =====
 export class WorldTerrain3D {
@@ -53,10 +34,13 @@ export class WorldTerrain3D {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly heroLight: THREE.PointLight;
   private readonly pmremCache: SkyPmremCache;
+  private readonly atmosphereShafts: AtmosphereShafts3D;
   private readonly zoneGroups = new Map<number, THREE.Group>();
   private readonly skyDomes = new Map<number, SkyDomeHandle>();
   private readonly zoneGrass = new Map<number, THREE.InstancedMesh[]>();
   private readonly zoneCanopies = new Map<number, THREE.InstancedMesh[]>();
+  private readonly zoneWater = new Map<number, AnimatedWaterHandle[]>();
+  private readonly zoneGrounding = new Map<number, THREE.InstancedMesh>();
   private readonly trees: THREE.Object3D[] = [];
   private readonly lanternLights: THREE.PointLight[] = [];
   private fountainCrystal: THREE.Mesh | null = null;
@@ -76,6 +60,7 @@ export class WorldTerrain3D {
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer | null = null, initialGfx?: Readonly<GraphicsState>) {
     this.scene = scene;
     this.pmremCache = new SkyPmremCache(renderer);
+    this.atmosphereShafts = new AtmosphereShafts3D(scene);
     this.hemiLight = new THREE.HemisphereLight(0xc2eaff, 0x6ea84f, 1.38);
     this.dirLight = new THREE.DirectionalLight(0xfff6e0, 1.65);
     this.dirLight.position.set(16, 26, 12);
@@ -85,7 +70,7 @@ export class WorldTerrain3D {
 
     if (initialGfx) {
       this.currentLevel = initialGfx.level;
-      this.currentBuildTier = initialGfx.level >= 2 ? 2 : initialGfx.level >= 1 ? 1 : 0;
+      this.currentBuildTier = resolveBuildTier(initialGfx.level);
       this.currentMood = initialGfx.mood;
       this.currentFastMode = initialGfx.fastMode;
     }
@@ -93,7 +78,7 @@ export class WorldTerrain3D {
   }
 
   applyGraphicsState(gfx: Readonly<GraphicsState>): void {
-    const nextTier = gfx.level >= 2 ? 2 : gfx.level >= 1 ? 1 : 0;
+    const nextTier = resolveBuildTier(gfx.level);
     const tierChanged = nextTier !== this.currentBuildTier;
     const stateChanged =
       tierChanged ||
@@ -120,9 +105,7 @@ export class WorldTerrain3D {
   setZone(mapId: number): void {
     if (this.activeMapId === mapId) return;
     this.activeMapId = mapId;
-    for (const [id, group] of this.zoneGroups) {
-      group.visible = id === mapId;
-    }
+    for (const [id, group] of this.zoneGroups) group.visible = id === mapId;
     if (!this.zoneGroups.has(mapId)) {
       const grp = this.buildZoneGroup(mapId);
       this.zoneGroups.set(mapId, grp);
@@ -137,6 +120,8 @@ export class WorldTerrain3D {
     this.skyDomes.clear();
     this.zoneGrass.clear();
     this.zoneCanopies.clear();
+    this.zoneWater.clear();
+    this.zoneGrounding.clear();
     this.trees.length = 0;
     this.lanternLights.length = 0;
     this.sanctumRings.length = 0;
@@ -151,10 +136,16 @@ export class WorldTerrain3D {
     this.shadowMapSize = sh.mapSize;
     heightFogUniform.value = this.currentLevel >= 3 ? 1.0 : 0.0;
 
+    const grounding = this.zoneGrounding.get(mapId);
+    if (grounding) grounding.visible = this.currentLevel >= 5;
+
     if (this.currentLevel >= 3) {
       const preset = getMoodPreset(mapId, this.currentMood);
       const sky = this.skyDomes.get(mapId);
       if (sky) applySkyDomeMood(sky, preset);
+      const water = this.zoneWater.get(mapId);
+      if (water) syncWaterMood(water, preset);
+      this.atmosphereShafts.configure(this.currentLevel, mapId, this.currentMood, preset, this.currentFastMode);
 
       this.scene.background = new THREE.Color(preset.horizonHex);
       this.scene.fog = new THREE.FogExp2(preset.horizonHex, preset.fogDensity);
@@ -178,6 +169,7 @@ export class WorldTerrain3D {
     }
 
     // Baseline lighting for LEVEL 0 / 1 / 2
+    this.atmosphereShafts.configure(this.currentLevel, mapId, 'day', getMoodPreset(mapId, 'day'), this.currentFastMode);
     this.scene.environment = null;
     this.activeSunDir = [16, 26, 12];
     this.activeLanternBase = 1.2;
@@ -231,6 +223,10 @@ export class WorldTerrain3D {
       sky.mesh.position.set(selfX, 0, selfY);
       sky.uniforms.uTime.value = nowSec;
     }
+    const waterList = this.zoneWater.get(this.activeMapId);
+    if (waterList) updateAnimatedWater(waterList, nowSec);
+    this.atmosphereShafts.update(nowSec, selfX, selfY);
+
     const grassList = this.zoneGrass.get(this.activeMapId);
     if (grassList) {
       const sway = Math.sin(nowSec * 1.4) * 0.0012;
@@ -273,6 +269,8 @@ export class WorldTerrain3D {
   private buildZoneGroup(mapId: number): THREE.Group {
     const group = new THREE.Group();
     const useInstancing = this.currentBuildTier >= 1;
+    const useShaderWater = this.currentBuildTier >= 4;
+    const waterHandles: AnimatedWaterHandle[] = [];
     const pbr: PbrMaterialSet | null = this.currentBuildTier >= 2 ? getPbrMaterialSet() : null;
     if (pbr) {
       for (let i = 0; i < pbr.allMaterials.length; i++) patchHeightFogMaterial(pbr.allMaterials[i]!);
@@ -316,10 +314,11 @@ export class WorldTerrain3D {
     }
 
     if (mapId === MAP_ID.STARHAVEN_BASE) {
-      const fRefs = addStarlightFountain(group, pbr);
+      const fRefs = addStarlightFountain(group, pbr, useShaderWater);
       this.fountainCrystal = fRefs.crystal;
       this.fountainHalo = fRefs.halo;
       this.fountainRipple = fRefs.ripple;
+      waterHandles.push(...fRefs.waterHandles);
       for (const h of TOWN_HUTS) group.add(makeHut3D(h.tx, h.ty, pbr, useInstancing));
       if (useInstancing) {
         group.add(buildInstancedLanterns(TOWN_LANTERNS, 0xffd082, true, this.lanternLights, pbr));
@@ -333,7 +332,7 @@ export class WorldTerrain3D {
       }
     } else if (mapId === MAP_ID.VOID_VAULT) {
       addVaultWalls(group, pbr);
-      addSanctumRings(group, this.sanctumRings);
+      addSanctumRings(group, this.sanctumRings, useShaderWater, waterHandles);
       if (useInstancing) {
         group.add(buildInstancedPillars(VAULT_PILLARS, 0x5c4c86, 0xc280ff, 3.0, pbr, true));
         group.add(buildInstancedLanterns(VAULT_TORCHES, 0xffb366, false, this.lanternLights, pbr));
@@ -342,6 +341,7 @@ export class WorldTerrain3D {
         for (const tc of VAULT_TORCHES) group.add(makeLantern3D(tc.tx, tc.ty, 0xffb366, false, this.lanternLights));
       }
     } else {
+      if (useShaderWater) buildNebulaCrystalBasins(group, pbr, waterHandles);
       if (useInstancing) {
         group.add(buildInstancedCrystals(OUTPOST_CRYSTALS, pbr));
         group.add(buildInstancedPillars(OUTPOST_RUINS, 0x9ab0c4, 0x62f2ff, 2.2, pbr));
@@ -359,6 +359,18 @@ export class WorldTerrain3D {
         for (const m of OUTPOST_MUSHROOMS) group.add(makeMushroom3D(m.tx, m.ty));
       }
     }
+
+    if (waterHandles.length > 0) this.zoneWater.set(mapId, waterHandles);
+    const grounding = buildStaticContactGrounding(
+      mapId,
+      mapId === MAP_ID.STARHAVEN_BASE ? TOWN_HUTS : [],
+      mapId === MAP_ID.STARHAVEN_BASE ? TOWN_TREES : mapId === MAP_ID.NEBULA_OUTPOST ? OUTPOST_FOREST : [],
+      mapId === MAP_ID.VOID_VAULT ? VAULT_PILLARS : mapId === MAP_ID.NEBULA_OUTPOST ? [...GATE_PILLARS, ...OUTPOST_RUINS] : GATE_PILLARS,
+      mapId === MAP_ID.NEBULA_OUTPOST ? OUTPOST_CRYSTALS : [],
+    );
+    grounding.visible = this.currentLevel >= 5;
+    this.zoneGrounding.set(mapId, grounding);
+    group.add(grounding);
     return group;
   }
 }

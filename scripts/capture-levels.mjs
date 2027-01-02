@@ -150,15 +150,24 @@ async function main() {
     await cdp.send('Runtime.enable');
 
     const baseQuery = 'qa=1&capture=1&freeze=1.5&seed=1337';
+    const snapPlaza = 'window.__sboScene.snapCamera(64, 61);';
     const shots = [
-      { name: 'desktop-starhaven-l0', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=0` },
-      { name: 'desktop-starhaven-l1', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=1` },
-      { name: 'desktop-starhaven-l2', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=2` },
-      { name: 'desktop-starhaven-l3-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=day` },
-      { name: 'desktop-starhaven-l3-evening', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=evening` },
-      { name: 'desktop-starhaven-l3-night', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=night` },
-      { name: 'mobile-starhaven-l3-day', width: 390, height: 844, mobile: true, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=day` },
-      { name: 'desktop-nebula-l3-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=1&level=3&mood=day` },
+      { name: 'desktop-starhaven-l3-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=3&mood=day`, script: snapPlaza },
+      { name: 'desktop-starhaven-l4-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=4&mood=day`, script: snapPlaza },
+      { name: 'desktop-starhaven-l5-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=5&mood=day`, script: snapPlaza },
+      { name: 'desktop-starhaven-l6-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=6&mood=day`, script: snapPlaza },
+      { name: 'desktop-starhaven-l6-evening', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=6&mood=evening`, script: snapPlaza },
+      { name: 'desktop-starhaven-l6-night', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=0&level=6&mood=night`, script: snapPlaza },
+      { name: 'mobile-starhaven-l6-day', width: 390, height: 844, mobile: true, url: `${BASE_URL}/?${baseQuery}&map=0&level=6&mood=day`, script: snapPlaza },
+      { name: 'desktop-nebula-l6-day', width: 1280, height: 720, mobile: false, url: `${BASE_URL}/?${baseQuery}&map=1&level=6&mood=day`, script: snapPlaza },
+      {
+        name: 'desktop-starhaven-l6-combat',
+        width: 1280,
+        height: 720,
+        mobile: false,
+        url: `${BASE_URL}/?qa=1&capture=1&seed=1337&map=0&level=6&mood=evening`,
+        script: 'window.__sboScene.snapCamera(64, 62); window.__sboScene.demoCombatEffects();',
+      },
     ];
 
     const results = [];
@@ -172,7 +181,7 @@ async function main() {
     for (const r of results) {
       const t = r.telemetry || {};
       console.log(
-        `[CAPTURE] ${r.name} (${r.width}x${r.height}) | L${t.level} mood=${t.mood} hero=${t.heroMode} hdr=${t.hdrActive} calls=${t.calls} tris=${t.triangles} fps=${t.fps}`,
+        `[CAPTURE] ${r.name} (${r.width}x${r.height}) | L${t.level} mood=${t.mood} hero=${t.heroMode} hdr=${t.hdrActive} bloom=${t.bloomActive} calls=${t.calls} tris=${t.triangles} fps=${t.fps}`,
       );
     }
     if (errors.length > 0) {

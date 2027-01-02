@@ -84,7 +84,7 @@ export class GraphicsConfig {
     const parsedFreeze = urlFreeze !== null && urlFreeze !== '' ? Number(urlFreeze) : NaN;
 
     this.state = {
-      level: urlLevel !== null ? clampLevel(Number(urlLevel)) : (saved?.level ?? 3),
+      level: urlLevel !== null ? clampLevel(Number(urlLevel)) : (saved?.level ?? 6),
       mood: urlMood ?? saved?.mood ?? 'day',
       fastMode: urlFast !== null ? urlFast === '1' || urlFast === 'true' : (saved?.fastMode ?? autoFast),
       heroMode: urlHero ?? saved?.heroMode ?? '3d',

@@ -289,4 +289,10 @@ export class MonsterRig3D {
       if (this.flashTimer <= 0) flashMaterialGroup(this.body, 0, 0);
     }
   }
+
+  setContactGrounding(enhanced: boolean): void {
+    const s = enhanced ? 1.24 : 1.0;
+    this.shadow.scale.set(s, s, 1);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = enhanced ? 0.96 : 0.78;
+  }
 }

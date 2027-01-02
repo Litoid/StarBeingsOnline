@@ -16,7 +16,8 @@ export interface SpellIndicatorSet {
 
 export interface DamagePop3D {
   active: boolean; wx: number; wy: number; text: string; color: string;
-  isCrit: boolean; ageSec: number; durSec: number; arcOffset: number;
+  isCrit: boolean; isHeal: boolean; ageSec: number; durSec: number;
+  arcOffset: number; dirX: number; dirY: number; hitStopHoldSec: number;
 }
 export interface CastBanner3D {
   active: boolean; wx: number; wy: number; label: string; color: string; ageSec: number; durSec: number;

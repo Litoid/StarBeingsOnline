@@ -37,6 +37,15 @@ export class WorldEntities3D {
   private readonly prevPos = new Map<number, { x: number; y: number }>();
   private readonly seenIds = new Set<number>();
   private heroMode: HeroVisualMode = '3d';
+  private groundingEnhanced = false;
+
+  setGraphicsLevel(level: number): void {
+    const next = level >= 5;
+    if (this.groundingEnhanced === next) return;
+    this.groundingEnhanced = next;
+    for (const h of this.heroes3d.values()) h.setContactGrounding(next);
+    for (const m of this.mobs.values()) m.setContactGrounding(next);
+  }
 
   private readonly targetGroup: THREE.Group;
   private readonly targetHexMesh: THREE.Mesh;
@@ -297,7 +306,12 @@ export class WorldEntities3D {
     }
 
     let rig = this.heroes3d.get(ent.entityId);
-    if (!rig) { rig = new HeroRig3D(isSelf); this.heroes3d.set(ent.entityId, rig); this.group.add(rig.root); }
+    if (!rig) {
+      rig = new HeroRig3D(isSelf);
+      rig.setContactGrounding(this.groundingEnhanced);
+      this.heroes3d.set(ent.entityId, rig);
+      this.group.add(rig.root);
+    }
     const targetYawRad = isSelf && proj.isShowcaseActive() && moveSpeed < 0.1
       ? proj.yawRad + 0.18
       : proj.dir8ToYawRad(dir8);
@@ -319,6 +333,7 @@ export class WorldEntities3D {
     let rig = this.mobs.get(ent.entityId);
     if (!rig) {
       rig = new MonsterRig3D(ent.archetypeOrItemId, ent.kind === ENTITY_KIND.NPC, ent.entityId);
+      rig.setContactGrounding(this.groundingEnhanced);
       this.mobs.set(ent.entityId, rig);
       this.group.add(rig.root);
     }

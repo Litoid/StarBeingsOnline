@@ -105,6 +105,7 @@ export class IsometricScene {
     this.terrain = new WorldTerrain3D(this.threeScene, this.renderer, this.graphics.getState());
     this.entities3D = new WorldEntities3D(this.threeScene);
     this.entities3D.setHeroMode(this.graphics.heroMode);
+    this.entities3D.setGraphicsLevel(this.graphics.level);
     this.particles = new ParticleSystem3D(this.threeScene);
     this.vfx = new SpellVfx3D(this.threeScene, this.particles);
     this.wakeOverlay = new WakeChannelingOverlay();
@@ -112,6 +113,7 @@ export class IsometricScene {
     this.graphics.subscribe((state) => {
       this.terrain.applyGraphicsState(state);
       this.entities3D.setHeroMode(state.heroMode);
+      this.entities3D.setGraphicsLevel(state.level);
       this.resize();
     });
 
@@ -154,6 +156,13 @@ export class IsometricScene {
         setHeroMode: (h: HeroVisualMode) => this.graphics.setHeroMode(h),
         setFastMode: (f: boolean) => this.graphics.setFastMode(f),
         setFrozenTime: (sec: number | null) => this.graphics.setFrozenTime(sec),
+        snapCamera: (tx: number, ty: number) => this.proj.snapTo(tx, ty),
+        demoCombatEffects: () => {
+          const p = getSelfWorldPos(this.store);
+          this.spawnCombatEffect(p.x, p.y, p.x + 2.2, p.y - 1.2, 3, -184, true, false, false);
+          this.spawnCombatEffect(p.x, p.y, p.x - 2.1, p.y - 1.1, 5, -92, false, false, false);
+          this.spawnCombatEffect(p.x, p.y, p.x, p.y + 0.6, 2, 120, false, true, false);
+        },
       };
     }
   }
@@ -283,7 +292,7 @@ export class IsometricScene {
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
-    this.pipeline.setSize(width, height, dpr);
+    this.pipeline.setSize(width, height, dpr, this.graphics.fastMode);
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.overlay.resize(width, height);

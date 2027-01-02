@@ -56,6 +56,12 @@ export class HeroRig3D {
   private flashTimer = 0;
   private currentWeaponId = -1;
   private currentHeadgearId = -1;
+  private groundingScale = 1;
+
+  setContactGrounding(enhanced: boolean): void {
+    this.groundingScale = enhanced ? 1.24 : 1.0;
+    (this.shadowDisc.material as THREE.MeshBasicMaterial).opacity = enhanced ? 0.96 : 0.78;
+  }
 
   constructor(isSelf: boolean) {
     this.root.add(this.bodyPivot);
@@ -363,7 +369,7 @@ export class HeroRig3D {
     this.capeGroup.rotation.x = damp(this.capeGroup.rotation.x, capePitch, 10, dtSec);
     this.hairBack.rotation.x = damp(this.hairBack.rotation.x, hairPitch, 10, dtSec);
 
-    const shScale = Math.max(0.55, 1 - pose.jumpZ * 0.25);
+    const shScale = Math.max(0.55, 1 - pose.jumpZ * 0.25) * this.groundingScale;
     this.shadowDisc.scale.set(shScale, shScale, 1);
 
     this.shieldDome.visible = pose.defending && !pose.dead;
