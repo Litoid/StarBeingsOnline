@@ -1,5 +1,11 @@
 // made by alienGraphs | client/src/ui/SocialAndModals.ts
 import { EMOTE_ID, MAP_ID, MAP_TABLE } from '@rpg/shared';
+import type { GraphicsState } from '../render/GraphicsConfig.js';
+import {
+  buildSettingsGraphicsPanel,
+  type GraphicsPanelHandle,
+  type GraphicsUiCallbacks,
+} from './SettingsGraphicsPanel.js';
 
 export interface SocialModalActions {
   onSendChatEmote: (emoteId: number, text: string) => void;
@@ -8,6 +14,7 @@ export interface SocialModalActions {
   onSetVolume: (vol: number) => void;
   onToggleMute: () => boolean | void;
   onTestGhostIdle: () => void;
+  graphics?: GraphicsUiCallbacks;
 }
 
 const EMOTES = [
@@ -27,6 +34,7 @@ export class SocialAndModals {
   readonly toastEl: HTMLDivElement;
   private readonly actions: SocialModalActions;
   private muteBtn!: HTMLButtonElement;
+  private gfxPanel: GraphicsPanelHandle | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private muted = false;
 
@@ -37,6 +45,10 @@ export class SocialAndModals {
     this.settingsEl = this.buildSettingsModal();
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'spark-toast ro-hidden';
+  }
+
+  syncGraphics(state: Readonly<GraphicsState>): void {
+    this.gfxPanel?.sync(state);
   }
 
   toggleEmotes(): void { this.emoteEl.classList.toggle('ro-hidden'); }
@@ -209,7 +221,12 @@ export class SocialAndModals {
       this.actions.onTestGhostIdle();
     });
 
-    body.append(volLbl, slider, this.muteBtn, fsBtn, ghostBtn);
+    if (this.actions.graphics) {
+      this.gfxPanel = buildSettingsGraphicsPanel(this.actions.graphics);
+      body.append(volLbl, slider, this.muteBtn, this.gfxPanel.root, fsBtn, ghostBtn);
+    } else {
+      body.append(volLbl, slider, this.muteBtn, fsBtn, ghostBtn);
+    }
     win.append(hdr, body);
     return win;
   }

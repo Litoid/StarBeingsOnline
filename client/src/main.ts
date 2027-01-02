@@ -4,7 +4,7 @@ import {
   ENTITY_KIND, ITEM_ID, MAP_ID, QUEUED_ACTION_KIND, SESSION_STATE, clampTile, getSpellById,
   isInSafeZone, isRangedWeaponItem, type IGhostClientHost, type QueuedPlayerAction, type SkillSlotId,
 } from '@rpg/shared';
-import { SoundEngine } from './audio/SoundEngine.js';
+import { resolveFootstepSurface, SoundEngine } from './audio/SoundEngine.js';
 import { promptLogin, type AuthSession } from './auth/FirebaseClientAuth.js';
 import { createBoundTransport } from './ClientTransportBinder.js';
 import {
@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
 
   const store = new WorldStateStore();
   const scene = new IsometricScene(canvas, store, assets, overlayCanvas);
-  scene.setFootstepHandler((isRun) => sound.playFootstep(isRun));
+  scene.setFootstepHandler((isRun) => sound.playFootstep(isRun, resolveFootstepSurface(store.currentMapId, store.selfTx, store.selfTy)));
   const picker = new GridPicker(scene.proj, store);
   scene.setEntityHitTester((sx, sy) => picker.pickEntity(sx, sy));
   scene.setAimMoveHandler((tx, ty) => { store.aimTx = tx; store.aimTy = ty; });
@@ -73,10 +73,13 @@ async function bootstrap(): Promise<void> {
   };
 
   let lastInSafeZone = store.currentMapId === MAP_ID.STARHAVEN_BASE || isInSafeZone(store.selfTx, store.selfTy);
-  sound.setZone(lastInSafeZone);
+  let lastAudioMapId = store.currentMapId;
+  sound.setMapZone(lastAudioMapId, lastInSafeZone);
   const syncZoneAudio = (): void => {
     const inSafe = store.currentMapId === MAP_ID.STARHAVEN_BASE || isInSafeZone(store.selfTx, store.selfTy);
-    if (inSafe !== lastInSafeZone) { lastInSafeZone = inSafe; sound.setZone(inSafe); }
+    if (inSafe !== lastInSafeZone || store.currentMapId !== lastAudioMapId) {
+      lastInSafeZone = inSafe; lastAudioMapId = store.currentMapId; sound.setMapZone(lastAudioMapId, inSafe);
+    }
   };
 
   let activeSession: AuthSession | null = null;
@@ -239,7 +242,15 @@ async function bootstrap(): Promise<void> {
     onTestGhostIdle: () => { if (ghostController?.triggerGhostIdleNow()) hud?.appendLog('Requesting Ghost-Idle park...'); },
     onToggleMute: () => { const muted = sound.toggleMute(); hud?.setMuted(muted); return muted; },
     onRequestRespawn: () => { recordActivity(); transport?.sendRespawn(); },
+    graphics: {
+      getGraphicsState: () => scene.graphics.getState(),
+      onSetGraphicsLevel: (lvl) => scene.graphics.setLevel(lvl),
+      onSetGraphicsMood: (m) => scene.graphics.setMood(m),
+      onSetGraphicsFast: (f) => scene.graphics.setFastMode(f),
+      onSetHeroMode: (h) => scene.graphics.setHeroMode(h),
+    },
   });
+  scene.graphics.subscribe((state) => hud?.syncGraphics(state));
   hud.setArtProvider(buildArtProvider(assets));
   hud.setItemIcons(buildAllItemIcons(assets));
   hud.setMuted(sound.isMuted());
