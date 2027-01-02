@@ -3,6 +3,7 @@ import { getSpellById } from '@rpg/shared';
 import type { ParticleSystem3D } from './ParticleSystem3D.js';
 import type { RenderStoreView } from './RenderStoreView.js';
 import {
+  createSpellIndicators,
   createSpellVfxPools,
   elemColorHex,
   stepSpellVfxPools,
@@ -18,7 +19,6 @@ import {
   type SpellVfxPoolSet,
 } from './SpellVfxPools.js';
 import { THREE } from './ThreeTypes.js';
-import { createHexRuneTexture } from './ToonMaterials.js';
 
 export type { ActiveCast3D, CastBanner3D, DamagePop3D };
 
@@ -55,103 +55,15 @@ export class SpellVfx3D {
     for (let i = 0; i < 16; i++) this.banners.push({ active: false, wx: 0, wy: 0, label: '', color: '#fff', ageSec: 0, durSec: 0.95 });
     for (let i = 0; i < 20; i++) this.casts.push({ active: false, entityId: 0, skillId: 1, ageSec: 0, durSec: 0.5 });
 
-    this.hoverDiamond = new THREE.Mesh(
-      new THREE.RingGeometry(0.46, 0.54, 4),
-      new THREE.MeshBasicMaterial({ color: 0x5eeeff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
-    );
-    this.hoverDiamond.rotation.x = -Math.PI / 2;
-    this.hoverDiamond.rotation.z = Math.PI / 4;
-    this.hoverDiamond.position.y = 0.04;
-    this.hoverDiamond.visible = false;
-
-    this.moveRipple = new THREE.Mesh(
-      new THREE.RingGeometry(0.32, 0.44, 24),
-      new THREE.MeshBasicMaterial({ color: 0x62ff94, transparent: true, opacity: 0, side: THREE.DoubleSide }),
-    );
-    this.moveRipple.rotation.x = -Math.PI / 2;
-    this.moveRipple.position.y = 0.05;
-    this.moveRipple.visible = false;
-
-    // Magic rune circle variation for spell area selection (matches cast circle)
-    this.aimRuneGroup = new THREE.Group();
-    this.aimHexFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.2, 2.2),
-      new THREE.MeshBasicMaterial({
-        map: createHexRuneTexture(),
-        color: 0x5ef0ff,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.88,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.aimHexFloor.rotation.x = -Math.PI / 2;
-
-    this.aimOuterRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.92, 1.04, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff0a8,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.aimOuterRing.rotation.x = -Math.PI / 2;
-    this.aimOuterRing.position.y = 0.01;
-    this.aimRuneGroup.add(this.aimHexFloor, this.aimOuterRing);
-    this.aimRuneGroup.position.y = 0.06;
-    this.aimRuneGroup.visible = false;
-
-    // RO M-style swirling golden/elemental casting vortex + floor hex sigil
-    this.castRune = new THREE.Group();
-    const hexFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.35, 2.35),
-      new THREE.MeshBasicMaterial({
-        map: createHexRuneTexture(),
-        color: 0xffd268,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    hexFloor.rotation.x = -Math.PI / 2;
-
-    this.castRibbonA = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.06, 8, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xffb84d,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.castRibbonA.position.y = 0.55;
-    this.castRibbonA.rotation.x = 1.15;
-
-    this.castRibbonB = new THREE.Mesh(
-      new THREE.TorusGeometry(0.76, 0.048, 8, 28),
-      new THREE.MeshBasicMaterial({
-        color: 0x7ef2ff,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.castRibbonB.position.y = 0.95;
-    this.castRibbonB.rotation.set(1.25, 0.6, 0);
-
-    this.castRune.add(hexFloor, this.castRibbonA, this.castRibbonB);
-    this.castRune.position.y = 0.065;
-    this.castRune.visible = false;
-
-    scene.add(this.hoverDiamond, this.moveRipple, this.aimRuneGroup, this.castRune);
+    const ind = createSpellIndicators(scene);
+    this.hoverDiamond = ind.hoverDiamond;
+    this.moveRipple = ind.moveRipple;
+    this.aimRuneGroup = ind.aimRuneGroup;
+    this.aimHexFloor = ind.aimHexFloor;
+    this.aimOuterRing = ind.aimOuterRing;
+    this.castRune = ind.castRune;
+    this.castRibbonA = ind.castRibbonA;
+    this.castRibbonB = ind.castRibbonB;
 
     const pools = createSpellVfxPools(scene);
     this.pools = pools;
